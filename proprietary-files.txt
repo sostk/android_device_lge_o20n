@@ -13,6 +13,9 @@ rootfs/lib/firmware/lne_b0_model.bin:vendor/firmware/lne_b0_model.bin
 rootfs/lib/firmware/lne_b0_weight1.bin:vendor/firmware/lne_b0_weight1.bin
 rootfs/lib/firmware/lne_b0_weight2.bin:vendor/firmware/lne_b0_weight2.bin
 
+# Speaker amplifier settings
+amp/speakers.txt:vendor/etc/speakers.txt
+
 # Graphics
 malisx2/vulkan.o20n.so:vendor/lib64/hw/vulkan.o20n.so
 

@@ -1,0 +1,10 @@
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+
+cc_binary {
+    name: "o20n-amp",
+    srcs: ["o20n-amp.c"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    vendor: true,
+}
