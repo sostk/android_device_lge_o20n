@@ -18,8 +18,14 @@ on late-fs
     mount_all /vendor/etc/fstab.o20n --late
 
 on post-fs
-    # in the background, it waits until the firmware is in the chip
+    # in the background, they wait until the firmware is in the chip
     exec_background u:r:vendor_modprobe:s0 root root -- /vendor/bin/insmod /vendor/lib/modules/btmtk_usb.ko
+    exec_background u:r:vendor_modprobe:s0 root root -- /vendor/bin/insmod /vendor/lib/modules/wlan_mt7668_usb.ko
+
+on post-fs-data
+    mkdir /data/vendor/wifi 0771 wifi wifi
+    mkdir /data/vendor/wifi/wpa 0770 wifi wifi
+    mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
 
 on boot
     setprop sys.usb.configfs 0

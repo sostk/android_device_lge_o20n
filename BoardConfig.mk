@@ -33,6 +33,13 @@ BOARD_USERDATAIMAGE_PARTITION_SIZE := 4294967296
 TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
 TARGET_PRODUCT_PROP += $(DEVICE_PATH)/product.prop
 
+# Wi-Fi: wpa_supplicant talks to the driver by itself, there is no Wi-Fi HAL. MediaTek's driver takes the same private commands
+# (country and Wi-Fi Direct) as Broadcom's, so that library does the job.
+BOARD_WPA_SUPPLICANT_DRIVER := NL80211
+WPA_SUPPLICANT_VERSION := VER_0_8_X
+BOARD_WPA_SUPPLICANT_PRIVATE_LIB := lib_driver_cmd_bcmdhd
+WIFI_HIDL_UNIFIED_SUPPLICANT_SERVICE_RC_ENTRY := true
+
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 
