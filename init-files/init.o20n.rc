@@ -3,6 +3,8 @@ on early-init
     setprop ro.hardware.vulkan ${ro.boot.hardware.vulkan:-pastel}
     # the kernel looks for firmware only in /lib/firmware by itself
     write /sys/module/firmware_class/parameters/path /vendor/firmware
+    # the sound driver takes its firmware from there when the first program plays or records sound
+    write /sys/module/audio/parameters/audio_auto_load_fw 1
     mount debugfs debugfs /sys/kernel/debug mode=755
 
 on init

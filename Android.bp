@@ -11,3 +11,18 @@ install_symlink {
     installed_location: "lib/hw/vulkan.o20n.so",
     symlink_target: "vulkan.pastel.so",
 }
+
+// The sound driver asks for these names. b0 is the chip version of the C1 (/proc/lg/base/chip_rev 0x24b0).
+install_symlink {
+    name: "audio_dsp0.bin_symlink",
+    soc_specific: true,
+    installed_location: "firmware/audio_dsp0.bin",
+    symlink_target: "audio_b0_dsp0.bin",
+}
+
+install_symlink {
+    name: "audio_dsp1.bin_symlink",
+    soc_specific: true,
+    installed_location: "firmware/audio_dsp1.bin",
+    symlink_target: "audio_b0_dsp1.bin",
+}
