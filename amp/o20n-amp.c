@@ -1,6 +1,6 @@
 /*
  * Switches the C1's speaker amplifiers on, off and quiet. They sit on I2C bus 0, on webOS audiooutputd does this.
- *   o20n-amp start|mute|unmute      start leaves them quiet, unmute lets the sound out
+ *   o20n-amp start|mute|unmute...   start leaves them quiet, unmute lets the sound out, "start unmute" does both
  *   o20n-amp check                  only reads the settings file
  * The whole file is checked before the first byte goes out. If an amplifier doesn't answer, both are held in reset, that is silent.
  *
@@ -134,25 +134,34 @@ static int run(int bus, int part) {
     return 0;
 }
 
+static int find_part(const char* name) {
+    int part = 0;
+    while (part < PARTS && strcmp(name, part_name[part])) part++;
+    return part;
+}
+
 int main(int argc, char** argv) {
-    int part;
-    if (argc != 2) goto usage;
+    int check = argc == 2 && !strcmp(argv[1], "check");
+    if (argc < 2) goto usage;
+    for (int i = 1; !check && i < argc; i++)
+        if (find_part(argv[i]) == PARTS) goto usage;
     if (load(SETTINGS)) return 1;
-    if (!strcmp(argv[1], "check")) {
+    if (check) {
         printf("start %d, mute %d, unmute %d steps\n", count[START], count[MUTE], count[UNMUTE]);
         return 0;
     }
-    for (part = 0; part < PARTS && strcmp(argv[1], part_name[part]); part++) {}
-    if (part == PARTS) goto usage;
     int bus = open(BUS, O_RDWR | O_CLOEXEC);
     if (bus < 0) {
         fprintf(stderr, "o20n-amp: %s: %s\n", BUS, strerror(errno));
         return 1;
     }
-    if (run(bus, part) || (part == START && run(bus, MUTE))) {
-        fprintf(stderr, "o20n-amp: %s failed, amplifiers go to reset\n", part_name[part]);
-        reset_line(0);
-        return 1;
+    for (int i = 1; i < argc; i++) {
+        int part = find_part(argv[i]);
+        if (run(bus, part) || (part == START && run(bus, MUTE))) {
+            fprintf(stderr, "o20n-amp: %s failed, amplifiers go to reset\n", part_name[part]);
+            reset_line(0);
+            return 1;
+        }
     }
     return 0;
 usage:

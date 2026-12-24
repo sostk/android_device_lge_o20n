@@ -1,0 +1,2 @@
+genfscon sysfs /class/gpio                                    u:object_r:sysfs_o20n_gpio:s0
+genfscon sysfs /devices/platform/amba/fd420000.gpio/gpio      u:object_r:sysfs_o20n_gpio:s0

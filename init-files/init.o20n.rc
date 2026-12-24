@@ -41,6 +41,26 @@ on property:sys.boot_completed=1 && property:ro.debuggable=1
 on boot && property:ro.debuggable=1
     start adbd
 
+# The speaker amplifiers. audio_hw.c says when the sound chip is ready. Off until somebody has listened to them:
+#   setprop persist.vendor.o20n.speakers 1       and 0 for quiet again
+on property:vendor.o20n.sound=ready && property:persist.vendor.o20n.speakers=1
+    start o20n_amp
+
+on property:persist.vendor.o20n.speakers=0
+    start o20n_amp_mute
+
+service o20n_amp /vendor/bin/o20n-amp start unmute
+    user root
+    group root
+    disabled
+    oneshot
+
+service o20n_amp_mute /vendor/bin/o20n-amp mute
+    user root
+    group root
+    disabled
+    oneshot
+
 # debug builds keep their logs on the USB drive, for when the screen stays black
 on post-fs && property:ro.debuggable=1
     mkdir /mnt/vendor/boot 0700 root root

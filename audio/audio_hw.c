@@ -1,0 +1,342 @@
+/*
+ * Sound of the TV's own speakers. LG's sound chip mixes and plays, Android only fills ALSA card 0, device 6 (webOS plays its
+ * apps there too) and connects that device to the speakers with the same mixer controls as webOS:
+ * linux/alsa-ext/alsa-ext-sndout.h in the kernel source describes them.
+ *
+ * The first sound takes about 3 seconds longer, the driver then loads the chip's firmware. When the path is ready, the
+ * property vendor.o20n.sound tells init to switch the amplifiers on.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#define LOG_TAG "audio_hw_o20n"
+
+#include <errno.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <cutils/properties.h>
+#include <hardware/audio.h>
+#include <hardware/hardware.h>
+#include <log/log.h>
+#include <system/audio.h>
+#include <tinyalsa/asoundlib.h>
+
+#define CARD 0
+#define DEVICE 6
+#define RATE 48000
+#define PERIOD 1024 /* frames, 4096 bytes: the driver's biggest */
+#define PERIODS 4
+#define RETRY_SECONDS 5
+
+#define SPEAKERS 0x01
+#define HEADPHONES 0x10
+#define FROM_PCM 0x10 /* the port is then the number of the ALSA device */
+#define GAIN_0DB 0x800000
+
+struct o20n_audio {
+    struct audio_hw_device device;
+    pthread_mutex_t lock;
+    bool connected;
+    struct o20n_out* out;
+};
+
+struct o20n_out {
+    struct audio_stream_out stream;
+    struct o20n_audio* dev;
+    struct pcm* pcm; /* NULL in standby */
+    int64_t retry_at;
+    uint64_t written; /* frames, survives standby */
+};
+
+static int64_t now_ns(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000000000LL + t.tv_nsec;
+}
+
+static int set(struct mixer* mixer, const char* name, const void* values, size_t count) {
+    struct mixer_ctl* ctl = mixer_get_ctl_by_name(mixer, name);
+    if (!ctl) {
+        ALOGE("no control \"%s\"", name);
+        return -ENODEV;
+    }
+    if (mixer_ctl_set_array(ctl, values, count) >= 0) return 0;
+    /* still open from before the sound service was restarted */
+    if (errno == EALREADY) return 0;
+    int err = errno ? -errno : -EIO;
+    ALOGE("control \"%s\": %s", name, strerror(-err));
+    return err;
+}
+#define SET(name, ...) (ret = ret ? ret : set(mixer, name, (const long[]){__VA_ARGS__}, sizeof((const long[]){__VA_ARGS__}) / sizeof(long)))
+
+/* The chip must be running, that is, the ALSA device has been opened. */
+static int connect_speakers(struct o20n_audio* dev) {
+    /* What webOS sends at volume 10 of 100. Android turns the sound down from there. */
+    static const uint32_t volume[2] = {0x5c00, 10};
+    int ret = 0;
+    struct mixer* mixer;
+
+    if (dev->connected) return 0;
+    mixer = mixer_open(CARD);
+    if (!mixer) {
+        ALOGE("no mixer");
+        return -ENODEV;
+    }
+    SET("Mute Output", SPEAKERS, 1);
+    SET("Mute Output", HEADPHONES, 1);
+    SET("Gain Input", FROM_PCM, DEVICE, GAIN_0DB);
+    SET("Gain Output", SPEAKERS, GAIN_0DB);
+    SET("Sndout Open", SPEAKERS);
+    SET("Sndout Connect", SPEAKERS, FROM_PCM, DEVICE);
+    if (!ret) ret = set(mixer, "LGSE Var Fn009", volume, sizeof(volume));
+    SET("Mute Output", SPEAKERS, 0);
+    mixer_close(mixer);
+    if (ret) return ret;
+
+    ALOGI("speakers connected");
+    dev->connected = true;
+    property_set("vendor.o20n.sound", "ready");
+    return 0;
+}
+
+static void out_stop(struct o20n_out* out) {
+    if (out->pcm) pcm_close(out->pcm);
+    out->pcm = NULL;
+}
+
+static int out_start(struct o20n_out* out) {
+    struct pcm_config config = {
+        .channels = 2,
+        .rate = RATE,
+        .period_size = PERIOD,
+        .period_count = PERIODS,
+        .format = PCM_FORMAT_S16_LE,
+        .start_threshold = PERIOD * 2,
+    };
+    int ret;
+
+    if (now_ns() < out->retry_at) return -EAGAIN;
+    out->pcm = pcm_open(CARD, DEVICE, PCM_OUT | PCM_MONOTONIC, &config);
+    if (!out->pcm || !pcm_is_ready(out->pcm)) {
+        ALOGE("can't open the sound device: %s", out->pcm ? pcm_get_error(out->pcm) : "no memory");
+        ret = -ENODEV;
+    } else {
+        ret = connect_speakers(out->dev);
+    }
+    if (ret) {
+        out_stop(out);
+        out->retry_at = now_ns() + RETRY_SECONDS * 1000000000LL;
+    }
+    return ret;
+}
+
+static ssize_t out_write(struct audio_stream_out* stream, const void* buffer, size_t bytes) {
+    struct o20n_out* out = (struct o20n_out*)stream;
+    size_t frames = bytes / audio_stream_out_frame_size(stream);
+    int ret = 0;
+
+    pthread_mutex_lock(&out->dev->lock);
+    if (!out->pcm) ret = out_start(out);
+    if (!ret && pcm_write(out->pcm, buffer, bytes)) {
+        ALOGE("write: %s", pcm_get_error(out->pcm));
+        out_stop(out);
+        ret = -EIO;
+    }
+    out->written += frames;
+    pthread_mutex_unlock(&out->dev->lock);
+    /* no sound, but Android's clock has to go on: videos follow it */
+    if (ret) usleep(frames * 1000000LL / RATE);
+    return bytes;
+}
+
+static int out_standby(struct audio_stream* stream) {
+    struct o20n_out* out = (struct o20n_out*)stream;
+    pthread_mutex_lock(&out->dev->lock);
+    out_stop(out);
+    pthread_mutex_unlock(&out->dev->lock);
+    return 0;
+}
+
+static int out_get_presentation_position(const struct audio_stream_out* stream, uint64_t* frames, struct timespec* timestamp) {
+    struct o20n_out* out = (struct o20n_out*)stream;
+    unsigned int avail;
+    int ret = -ENODATA;
+
+    pthread_mutex_lock(&out->dev->lock);
+    if (out->pcm && !pcm_get_htimestamp(out->pcm, &avail, timestamp)) {
+        unsigned int size = pcm_get_buffer_size(out->pcm), waiting = avail < size ? size - avail : 0;
+        if (out->written >= waiting) {
+            *frames = out->written - waiting;
+            ret = 0;
+        }
+    }
+    pthread_mutex_unlock(&out->dev->lock);
+    return ret;
+}
+
+static int out_get_render_position(const struct audio_stream_out* stream, uint32_t* frames) {
+    struct timespec t;
+    uint64_t position;
+    int ret = out_get_presentation_position(stream, &position, &t);
+    *frames = ret ? 0 : (uint32_t)position;
+    return ret;
+}
+
+static uint32_t out_get_sample_rate(const struct audio_stream* stream) { return RATE; }
+static int out_set_sample_rate(struct audio_stream* stream, uint32_t rate) { return rate == RATE ? 0 : -ENOSYS; }
+static size_t out_get_buffer_size(const struct audio_stream* stream) {
+    return PERIOD * audio_stream_out_frame_size((const struct audio_stream_out*)stream);
+}
+static audio_channel_mask_t out_get_channels(const struct audio_stream* stream) { return AUDIO_CHANNEL_OUT_STEREO; }
+static audio_format_t out_get_format(const struct audio_stream* stream) { return AUDIO_FORMAT_PCM_16_BIT; }
+static int out_set_format(struct audio_stream* stream, audio_format_t format) {
+    return format == AUDIO_FORMAT_PCM_16_BIT ? 0 : -ENOSYS;
+}
+static int out_dump(const struct audio_stream* stream, int fd) { return 0; }
+static int out_set_parameters(struct audio_stream* stream, const char* kvpairs) { return 0; }
+static char* out_get_parameters(const struct audio_stream* stream, const char* keys) { return strdup(""); }
+static int out_effect(const struct audio_stream* stream, effect_handle_t effect) { return 0; }
+static uint32_t out_get_latency(const struct audio_stream_out* stream) { return PERIOD * PERIODS * 1000 / RATE; }
+/* Android does the volume itself */
+static int out_set_volume(struct audio_stream_out* stream, float left, float right) { return -ENOSYS; }
+static int out_get_next_write_timestamp(const struct audio_stream_out* stream, int64_t* timestamp) { return -EINVAL; }
+
+static int adev_open_output_stream(struct audio_hw_device* device, audio_io_handle_t handle, audio_devices_t devices,
+                                   audio_output_flags_t flags, struct audio_config* config, struct audio_stream_out** stream_out,
+                                   const char* address) {
+    struct o20n_audio* dev = (struct o20n_audio*)device;
+    struct o20n_out* out;
+    int ret = 0;
+
+    *stream_out = NULL;
+    if ((config->sample_rate && config->sample_rate != RATE) ||
+        (config->channel_mask != AUDIO_CHANNEL_NONE && config->channel_mask != AUDIO_CHANNEL_OUT_STEREO) ||
+        (config->format != AUDIO_FORMAT_DEFAULT && config->format != AUDIO_FORMAT_PCM_16_BIT))
+        ret = -EINVAL;
+    /* also the answer to a wrong request: Android tries again with these */
+    config->sample_rate = RATE;
+    config->channel_mask = AUDIO_CHANNEL_OUT_STEREO;
+    config->format = AUDIO_FORMAT_PCM_16_BIT;
+    if (ret) return ret;
+
+    out = calloc(1, sizeof(*out));
+    if (!out) return -ENOMEM;
+    out->dev = dev;
+    out->stream.common.get_sample_rate = out_get_sample_rate;
+    out->stream.common.set_sample_rate = out_set_sample_rate;
+    out->stream.common.get_buffer_size = out_get_buffer_size;
+    out->stream.common.get_channels = out_get_channels;
+    out->stream.common.get_format = out_get_format;
+    out->stream.common.set_format = out_set_format;
+    out->stream.common.standby = out_standby;
+    out->stream.common.dump = out_dump;
+    out->stream.common.set_parameters = out_set_parameters;
+    out->stream.common.get_parameters = out_get_parameters;
+    out->stream.common.add_audio_effect = out_effect;
+    out->stream.common.remove_audio_effect = out_effect;
+    out->stream.get_latency = out_get_latency;
+    out->stream.set_volume = out_set_volume;
+    out->stream.write = out_write;
+    out->stream.get_render_position = out_get_render_position;
+    out->stream.get_next_write_timestamp = out_get_next_write_timestamp;
+    out->stream.get_presentation_position = out_get_presentation_position;
+
+    pthread_mutex_lock(&dev->lock);
+    if (dev->out) ret = -EBUSY;
+    else dev->out = out;
+    pthread_mutex_unlock(&dev->lock);
+    if (ret) {
+        free(out);
+        return ret;
+    }
+    *stream_out = &out->stream;
+    return 0;
+}
+
+static void adev_close_output_stream(struct audio_hw_device* device, struct audio_stream_out* stream) {
+    struct o20n_audio* dev = (struct o20n_audio*)device;
+    out_standby(&stream->common);
+    pthread_mutex_lock(&dev->lock);
+    dev->out = NULL;
+    pthread_mutex_unlock(&dev->lock);
+    free(stream);
+}
+
+static int adev_init_check(const struct audio_hw_device* device) { return 0; }
+static int adev_set_voice_volume(struct audio_hw_device* device, float volume) { return -ENOSYS; }
+static int adev_set_master_volume(struct audio_hw_device* device, float volume) { return -ENOSYS; }
+static int adev_get_master_volume(struct audio_hw_device* device, float* volume) { return -ENOSYS; }
+static int adev_set_master_mute(struct audio_hw_device* device, bool muted) { return -ENOSYS; }
+static int adev_get_master_mute(struct audio_hw_device* device, bool* muted) { return -ENOSYS; }
+static int adev_set_mode(struct audio_hw_device* device, audio_mode_t mode) { return 0; }
+static int adev_set_mic_mute(struct audio_hw_device* device, bool state) { return -ENOSYS; }
+static int adev_get_mic_mute(const struct audio_hw_device* device, bool* state) { return -ENOSYS; }
+static int adev_set_parameters(struct audio_hw_device* device, const char* kvpairs) { return 0; }
+static char* adev_get_parameters(const struct audio_hw_device* device, const char* keys) { return strdup(""); }
+static int adev_dump(const audio_hw_device_t* device, int fd) { return 0; }
+
+/* no microphone yet */
+static size_t adev_get_input_buffer_size(const struct audio_hw_device* device, const struct audio_config* config) { return 0; }
+static int adev_open_input_stream(struct audio_hw_device* device, audio_io_handle_t handle, audio_devices_t devices,
+                                  struct audio_config* config, struct audio_stream_in** stream_in, audio_input_flags_t flags,
+                                  const char* address, audio_source_t source) {
+    *stream_in = NULL;
+    return -ENODEV;
+}
+static void adev_close_input_stream(struct audio_hw_device* device, struct audio_stream_in* stream) {}
+
+static int adev_close(hw_device_t* device) {
+    pthread_mutex_destroy(&((struct o20n_audio*)device)->lock);
+    free(device);
+    return 0;
+}
+
+static int adev_open(const hw_module_t* module, const char* name, hw_device_t** device) {
+    struct o20n_audio* dev;
+
+    if (strcmp(name, AUDIO_HARDWARE_INTERFACE)) return -EINVAL;
+    dev = calloc(1, sizeof(*dev));
+    if (!dev) return -ENOMEM;
+    pthread_mutex_init(&dev->lock, NULL);
+    dev->device.common.tag = HARDWARE_DEVICE_TAG;
+    dev->device.common.version = AUDIO_DEVICE_API_VERSION_2_0;
+    dev->device.common.module = (struct hw_module_t*)module;
+    dev->device.common.close = adev_close;
+    dev->device.init_check = adev_init_check;
+    dev->device.set_voice_volume = adev_set_voice_volume;
+    dev->device.set_master_volume = adev_set_master_volume;
+    dev->device.get_master_volume = adev_get_master_volume;
+    dev->device.set_master_mute = adev_set_master_mute;
+    dev->device.get_master_mute = adev_get_master_mute;
+    dev->device.set_mode = adev_set_mode;
+    dev->device.set_mic_mute = adev_set_mic_mute;
+    dev->device.get_mic_mute = adev_get_mic_mute;
+    dev->device.set_parameters = adev_set_parameters;
+    dev->device.get_parameters = adev_get_parameters;
+    dev->device.get_input_buffer_size = adev_get_input_buffer_size;
+    dev->device.open_output_stream = adev_open_output_stream;
+    dev->device.close_output_stream = adev_close_output_stream;
+    dev->device.open_input_stream = adev_open_input_stream;
+    dev->device.close_input_stream = adev_close_input_stream;
+    dev->device.dump = adev_dump;
+    *device = &dev->device.common;
+    return 0;
+}
+
+static struct hw_module_methods_t methods = {.open = adev_open};
+
+struct audio_module HAL_MODULE_INFO_SYM = {
+    .common = {
+        .tag = HARDWARE_MODULE_TAG,
+        .module_api_version = AUDIO_MODULE_API_VERSION_0_1,
+        .hal_api_version = HARDWARE_HAL_API_VERSION,
+        .id = AUDIO_HARDWARE_MODULE_ID,
+        .name = "LG o20n audio",
+        .author = "o20n",
+        .methods = &methods,
+    },
+};

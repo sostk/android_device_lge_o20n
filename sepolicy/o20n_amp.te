@@ -1,0 +1,12 @@
+# switches the speaker amplifiers on, see amp/o20n-amp.c
+type o20n_amp, domain;
+type o20n_amp_exec, exec_type, vendor_file_type, file_type;
+type o20n_i2c_device, dev_type;
+type sysfs_o20n_gpio, fs_type, sysfs_type;
+
+init_daemon_domain(o20n_amp)
+
+allow o20n_amp o20n_i2c_device:chr_file rw_file_perms;
+allow o20n_amp sysfs_o20n_gpio:dir r_dir_perms;
+allow o20n_amp sysfs_o20n_gpio:lnk_file r_file_perms;
+allow o20n_amp sysfs_o20n_gpio:file rw_file_perms;

@@ -1,0 +1,2 @@
+persist.vendor.o20n.    u:object_r:vendor_o20n_prop:s0
+vendor.o20n.            u:object_r:vendor_o20n_prop:s0

@@ -47,5 +47,5 @@ serial numbers and Wi-Fi names, so look through them before sharing.
 | `rootfs` | unpacked `rootfs.pak` of the C1 firmware 03.53.45 |
 | `bsp` | `bsp` folder of the unpacked `bsppart.pak` |
 | `modules` | `btmtk_usb.ko`, LG's Bluetooth driver, and `wlan_mt7668_usb.ko`, Google's version of MediaTek's Wi-Fi driver, both built from source and stripped |
-| `amp` | `speakers.txt`, what LG's amplifier library sends to the speaker amplifiers of the OLED65C1. `o20n-amp start`, `mute` and `unmute` play it, nothing starts it by itself yet |
+| `amp` | `speakers.txt`, what LG's amplifier library sends to the speaker amplifiers of the OLED65C1. `o20n-amp start`, `mute` and `unmute` play it. init starts it when `persist.vendor.o20n.speakers` is 1 |
 | `malisx2` | `vulkan.o20n.so`, the Mali driver built from source and stripped |

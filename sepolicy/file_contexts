@@ -1,6 +1,8 @@
 /dev/fb0                                      u:object_r:graphics_device:s0
+/dev/i2c-0                                    u:object_r:o20n_i2c_device:s0
 /dev/stpbt                                    u:object_r:hci_attach_dev:s0
 /dev/mali0                                    u:object_r:gpu_device:s0
 /vendor/lib(64)?/hw/gralloc\.o20n\.so         u:object_r:same_process_hal_file:s0
 /vendor/lib(64)?/hw/vulkan\.o20n\.so          u:object_r:same_process_hal_file:s0
 /vendor/lib(64)?/hw/vulkan\.pastel\.so        u:object_r:same_process_hal_file:s0
+/vendor/bin/o20n-amp                          u:object_r:o20n_amp_exec:s0
