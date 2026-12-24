@@ -42,6 +42,9 @@ WPA_SUPPLICANT_VERSION := VER_0_8_X
 BOARD_WPA_SUPPLICANT_PRIVATE_LIB := lib_driver_cmd_bcmdhd
 WIFI_HIDL_UNIFIED_SUPPLICANT_SERVICE_RC_ENTRY := true
 
+# The Wi-Fi and Bluetooth drivers (.ko) are copied into /vendor/lib/modules as they are, the build only allows that with this
+BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
+
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 
