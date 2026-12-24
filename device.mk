@@ -14,6 +14,7 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init-files/fstab.o20n:$(TARGET_COPY_OUT_RAMDISK)/fstab.o20n \
     $(LOCAL_PATH)/init-files/fstab.o20n:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.o20n \
     $(LOCAL_PATH)/init-files/init.o20n.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.o20n.rc \
+    $(LOCAL_PATH)/init-files/LG_remote_and_TV_buttons.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/LG_remote_and_TV_buttons.kl \
     $(LOCAL_PATH)/init-files/o20n-log.sh:$(TARGET_COPY_OUT_VENDOR)/etc/o20n-log.sh \
     $(LOCAL_PATH)/init-files/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
