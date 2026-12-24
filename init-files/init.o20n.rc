@@ -36,3 +36,16 @@ on property:sys.boot_completed=1 && property:ro.debuggable=1
 
 on boot && property:ro.debuggable=1
     start adbd
+
+# debug builds keep their logs on the USB drive, for when the screen stays black
+on post-fs && property:ro.debuggable=1
+    mkdir /mnt/vendor/boot 0700 root root
+    mount vfat /dev/block/by-name/c1_boot /mnt/vendor/boot nosuid nodev noexec umask=0077
+    start o20n_log
+
+service o20n_log /vendor/bin/sh /vendor/etc/o20n-log.sh
+    user root
+    group root log
+    seclabel u:r:su:s0
+    disabled
+    oneshot

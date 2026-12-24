@@ -14,6 +14,7 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init-files/fstab.o20n:$(TARGET_COPY_OUT_RAMDISK)/fstab.o20n \
     $(LOCAL_PATH)/init-files/fstab.o20n:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.o20n \
     $(LOCAL_PATH)/init-files/init.o20n.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.o20n.rc \
+    $(LOCAL_PATH)/init-files/o20n-log.sh:$(TARGET_COPY_OUT_VENDOR)/etc/o20n-log.sh \
     $(LOCAL_PATH)/init-files/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
 # Graphics: apps -> ANGLE (OpenGL ES) -> Vulkan. Vulkan is SwiftShader (drawn by the processor) unless the kernel command line

@@ -22,7 +22,21 @@ Android TV (LineageOS 22.2, Android 15) for the LG OLED C1 from 2021, LG's platf
 | `androidboot.boot_devices=any` | gives the USB drive's partitions their names in `/dev/block/by-name` |
 | `androidboot.selinux=permissive` | the security rules aren't finished |
 
-The USB drive needs a GPT table with the partitions `c1_system`, `c1_vendor` and `c1_userdata`.
+## USB drive
+
+16 GB or more. `usb/write-usb.sh` makes it on a PC, `new` erases the whole drive, `update` keeps apps and settings:
+
+    sudo usb/write-usb.sh new /dev/sdX
+
+| Partition | What |
+|---|---|
+| `c1_boot` | FAT, webOS can read it: kernel, `ramdisk.img`, `start-android.sh`, `logs/` |
+| `c1_system`, `c1_vendor` | the ROM |
+| `c1_userdata` | apps and settings |
+
+`start-android.sh` runs on the TV from `c1_boot` and jumps from webOS into Android with kexec. It passes the options above and refuses
+kernels that could write to the TV's flash. Debug builds keep the logs of the last 3 starts in `logs/`. They can contain
+serial numbers and Wi-Fi names, so look through them before sharing.
 
 ## Files from the TV
 
