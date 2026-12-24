@@ -19,6 +19,9 @@ malisx2/vulkan.o20n.so:vendor/lib64/hw/vulkan.o20n.so
 # Video firmware
 rootfs/lib/firmware/vdec.bin:vendor/firmware/vdec.bin
 
+# Bluetooth driver
+modules/btmtk_usb.ko:vendor/lib/modules/btmtk_usb.ko
+
 # Wi-Fi and Bluetooth firmware
 bsp/lib/firmware/BT_RAM_CODE_MT7961_1_1_hdr.bin:vendor/firmware/BT_RAM_CODE_MT7961_1_1_hdr.bin
 bsp/lib/firmware/BT_RAM_CODE_MT7961_1_2_hdr.bin:vendor/firmware/BT_RAM_CODE_MT7961_1_2_hdr.bin

@@ -2,5 +2,7 @@
 /dev/mali0            0666  system  graphics
 /dev/ion              0666  system  system
 /dev/fb0              0660  system  graphics
+# Bluetooth
+/dev/stpbt            0660  bluetooth  bluetooth
 # never let anything in Android open the TV's own flash
 /dev/block/mmcblk0*   0000  root    root

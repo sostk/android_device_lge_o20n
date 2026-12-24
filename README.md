@@ -22,4 +22,5 @@ Android TV (LineageOS 22.2, Android 15) for the LG OLED C1 from 2021, LG's platf
 |---|---|
 | `rootfs` | unpacked `rootfs.pak` of the C1 firmware 03.53.45 |
 | `bsp` | `bsp` folder of the unpacked `bsppart.pak` |
+| `modules` | `btmtk_usb.ko`, LG's Bluetooth driver built from source and stripped |
 | `malisx2` | `vulkan.o20n.so`, the Mali driver built from source and stripped |
