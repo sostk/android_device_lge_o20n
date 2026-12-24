@@ -22,6 +22,11 @@ Android TV (LineageOS 22.2, Android 15) for the LG OLED C1 from 2021, LG's platf
 | `androidboot.boot_devices=any` | gives the USB drive's partitions their names in `/dev/block/by-name` |
 | `androidboot.selinux=permissive` | the security rules aren't finished |
 
+## Soundbar
+
+`hdmi/` is Android's HDMI service: CEC, the ports and ARC/eARC on HDMI 2. Stereo PCM only for now, and not tried with a real
+soundbar yet. The kernel keeps the ports off until this service has written their EDID.
+
 ## USB drive
 
 16 GB or more. `usb/write-usb.sh` makes it on a PC, `new` erases the whole drive, `update` keeps apps and settings:

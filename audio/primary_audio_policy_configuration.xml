@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- the TV's own speakers, audio_hw.c -->
+<!-- the TV's own speakers and a soundbar on HDMI 2, audio_hw.c -->
 <module name="primary" halVersion="2.0">
     <attachedDevices>
         <item>Speaker</item>
@@ -13,8 +13,13 @@
     </mixPorts>
     <devicePorts>
         <devicePort tagName="Speaker" type="AUDIO_DEVICE_OUT_SPEAKER" role="sink"/>
+        <!-- come and go with hdmi/service.cpp -->
+        <devicePort tagName="HDMI ARC" type="AUDIO_DEVICE_OUT_HDMI_ARC" role="sink"/>
+        <devicePort tagName="HDMI eARC" type="AUDIO_DEVICE_OUT_HDMI_EARC" role="sink"/>
     </devicePorts>
     <routes>
         <route type="mix" sink="Speaker" sources="primary output"/>
+        <route type="mix" sink="HDMI ARC" sources="primary output"/>
+        <route type="mix" sink="HDMI eARC" sources="primary output"/>
     </routes>
 </module>

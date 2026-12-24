@@ -11,3 +11,7 @@ ro.surface_flinger.supports_background_blur=0
 
 ## Bluetooth
 vendor.ser.bt-uart=/dev/stpbt
+
+## HDMI: a TV, not a player
+ro.hdmi.cec_device_types=tv
+ro.hdmi.device_type=0

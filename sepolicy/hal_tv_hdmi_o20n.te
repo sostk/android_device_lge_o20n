@@ -1,0 +1,10 @@
+# one program for CEC, the HDMI ports and eARC, hdmi/service.cpp
+type hal_tv_hdmi_o20n, domain;
+type hal_tv_hdmi_o20n_exec, exec_type, vendor_file_type, file_type;
+init_daemon_domain(hal_tv_hdmi_o20n)
+hal_server_domain(hal_tv_hdmi_o20n, hal_tv_hdmi_cec)
+hal_server_domain(hal_tv_hdmi_o20n, hal_tv_hdmi_connection)
+hal_server_domain(hal_tv_hdmi_o20n, hal_tv_hdmi_earc)
+
+type o20n_hdmi_device, dev_type;
+allow hal_tv_hdmi_o20n o20n_hdmi_device:chr_file rw_file_perms;

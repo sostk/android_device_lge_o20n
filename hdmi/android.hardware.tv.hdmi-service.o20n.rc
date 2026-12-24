@@ -1,0 +1,7 @@
+service vendor.hdmi-o20n /vendor/bin/hw/android.hardware.tv.hdmi-service.o20n
+    interface aidl android.hardware.tv.hdmi.cec.IHdmiCec/default
+    interface aidl android.hardware.tv.hdmi.connection.IHdmiConnection/default
+    interface aidl android.hardware.tv.hdmi.earc.IEArc/default
+    class hal
+    user system
+    group system

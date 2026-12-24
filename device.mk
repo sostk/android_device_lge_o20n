@@ -46,7 +46,12 @@ PRODUCT_PACKAGES += \
     android.hardware.usb-service.example \
     android.hardware.drm@latest-service.clearkey
 
-# Sound: the TV's speakers (audio/audio_hw.c, silent until persist.vendor.o20n.speakers is 1), Bluetooth and USB
+# HDMI: CEC and the soundbar connection (ARC, eARC) on HDMI 2
+PRODUCT_PACKAGES += android.hardware.tv.hdmi-service.o20n
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.hdmi.cec.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.hdmi.cec.xml
+
+# Sound: the TV's speakers (audio/audio_hw.c, silent until persist.vendor.o20n.speakers is 1), a soundbar, Bluetooth and USB
 PRODUCT_PACKAGES += \
     android.hardware.audio.service \
     android.hardware.audio@7.0-impl \

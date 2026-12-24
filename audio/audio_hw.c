@@ -1,6 +1,6 @@
 /*
- * Sound of the TV's own speakers. LG's sound chip mixes and plays, Android only fills ALSA card 0, device 6 (webOS plays its
- * apps there too) and connects that device to the speakers with the same mixer controls as webOS:
+ * Sound of the TV's own speakers and of a soundbar on HDMI 2 (ARC or eARC, stereo PCM). LG's sound chip mixes and plays, Android only fills ALSA card 0, device 6 (webOS plays its
+ * apps there too) and connects that device to one of them with the same mixer controls as webOS:
  * linux/alsa-ext/alsa-ext-sndout.h in the kernel source describes them.
  *
  * The first sound takes about 3 seconds longer, the driver then loads the chip's firmware. When the path is ready, the
@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include <cutils/properties.h>
+#include <cutils/str_parms.h>
 #include <hardware/audio.h>
 #include <hardware/hardware.h>
 #include <log/log.h>
@@ -34,13 +35,15 @@
 
 #define SPEAKERS 0x01
 #define HEADPHONES 0x10
+#define ARC 0x20 /* eARC too, "Sndout EARC OnOff" chooses */
 #define FROM_PCM 0x10 /* the port is then the number of the ALSA device */
 #define GAIN_0DB 0x800000
 
 struct o20n_audio {
     struct audio_hw_device device;
     pthread_mutex_t lock;
-    bool connected;
+    audio_devices_t wanted;
+    audio_devices_t connected; /* AUDIO_DEVICE_NONE until the first sound */
     struct o20n_out* out;
 };
 
@@ -73,33 +76,52 @@ static int set(struct mixer* mixer, const char* name, const void* values, size_t
 }
 #define SET(name, ...) (ret = ret ? ret : set(mixer, name, (const long[]){__VA_ARGS__}, sizeof((const long[]){__VA_ARGS__}) / sizeof(long)))
 
+static int output_of(audio_devices_t device) {
+    return device == AUDIO_DEVICE_OUT_HDMI_ARC || device == AUDIO_DEVICE_OUT_HDMI_EARC ? ARC : SPEAKERS;
+}
+
 /* The chip must be running, that is, the ALSA device has been opened. */
-static int connect_speakers(struct o20n_audio* dev) {
+static int connect_output(struct o20n_audio* dev) {
     /* What webOS sends at volume 10 of 100. Android turns the sound down from there. */
     static const uint32_t volume[2] = {0x5c00, 10};
-    int ret = 0;
+    int output = output_of(dev->wanted), ret = 0;
     struct mixer* mixer;
 
-    if (dev->connected) return 0;
+    if (dev->connected == dev->wanted) return 0;
     mixer = mixer_open(CARD);
     if (!mixer) {
         ALOGE("no mixer");
         return -ENODEV;
     }
+    /* all of them: after a restart of the sound service another one may still be on */
     SET("Mute Output", SPEAKERS, 1);
     SET("Mute Output", HEADPHONES, 1);
+    SET("Mute Output", ARC, 1);
+    if (dev->connected != AUDIO_DEVICE_NONE && output_of(dev->connected) != output) {
+        if (output == SPEAKERS) SET("Sndout ARC OnOff", 0);
+        SET("Sndout Disconnect", output_of(dev->connected), FROM_PCM, DEVICE);
+        SET("Sndout Close", output_of(dev->connected));
+    }
+    dev->connected = AUDIO_DEVICE_NONE;
     SET("Gain Input", FROM_PCM, DEVICE, GAIN_0DB);
-    SET("Gain Output", SPEAKERS, GAIN_0DB);
-    SET("Sndout Open", SPEAKERS);
-    SET("Sndout Connect", SPEAKERS, FROM_PCM, DEVICE);
-    if (!ret) ret = set(mixer, "LGSE Var Fn009", volume, sizeof(volume));
-    SET("Mute Output", SPEAKERS, 0);
+    SET("Gain Output", output, GAIN_0DB);
+    SET("Sndout Open", output);
+    SET("Sndout Connect", output, FROM_PCM, DEVICE);
+    if (output == ARC) {
+        SET("Sndout Spdif OutputType", 1, 1);        /* PCM */
+        SET("Sndout EARC Outputtype", 2, 1, 0, 0, 1); /* PCM, everything mixed */
+        SET("Sndout ARC OnOff", dev->wanted == AUDIO_DEVICE_OUT_HDMI_ARC); /* the wire of plain ARC */
+        SET("Sndout EARC OnOff", dev->wanted == AUDIO_DEVICE_OUT_HDMI_EARC);
+    } else if (!ret) {
+        ret = set(mixer, "LGSE Var Fn009", volume, sizeof(volume));
+    }
+    SET("Mute Output", output, 0);
     mixer_close(mixer);
     if (ret) return ret;
 
-    ALOGI("speakers connected");
-    dev->connected = true;
-    property_set("vendor.o20n.sound", "ready");
+    dev->connected = dev->wanted;
+    ALOGI("connected to %s", output == SPEAKERS ? "the speakers" : dev->wanted == AUDIO_DEVICE_OUT_HDMI_EARC ? "eARC" : "ARC");
+    if (output == SPEAKERS) property_set("vendor.o20n.sound", "ready");
     return 0;
 }
 
@@ -125,7 +147,7 @@ static int out_start(struct o20n_out* out) {
         ALOGE("can't open the sound device: %s", out->pcm ? pcm_get_error(out->pcm) : "no memory");
         ret = -ENODEV;
     } else {
-        ret = connect_speakers(out->dev);
+        ret = connect_output(out->dev);
     }
     if (ret) {
         out_stop(out);
@@ -197,7 +219,26 @@ static int out_set_format(struct audio_stream* stream, audio_format_t format) {
     return format == AUDIO_FORMAT_PCM_16_BIT ? 0 : -ENOSYS;
 }
 static int out_dump(const struct audio_stream* stream, int fd) { return 0; }
-static int out_set_parameters(struct audio_stream* stream, const char* kvpairs) { return 0; }
+/* Android moves the sound to another output */
+static int out_set_parameters(struct audio_stream* stream, const char* kvpairs) {
+    struct o20n_out* out = (struct o20n_out*)stream;
+    struct str_parms* parms = str_parms_create_str(kvpairs);
+    int device;
+
+    if (!parms) return -ENOMEM;
+    if (str_parms_get_int(parms, AUDIO_PARAMETER_STREAM_ROUTING, &device) >= 0 && device) {
+        pthread_mutex_lock(&out->dev->lock);
+        out->dev->wanted = (audio_devices_t)device;
+        /* in standby the next sound does it; after an error the sound tries again by itself */
+        if (out->pcm && connect_output(out->dev)) {
+            out_stop(out);
+            out->retry_at = now_ns() + RETRY_SECONDS * 1000000000LL;
+        }
+        pthread_mutex_unlock(&out->dev->lock);
+    }
+    str_parms_destroy(parms);
+    return 0;
+}
 static char* out_get_parameters(const struct audio_stream* stream, const char* keys) { return strdup(""); }
 static int out_effect(const struct audio_stream* stream, effect_handle_t effect) { return 0; }
 static uint32_t out_get_latency(const struct audio_stream_out* stream) { return PERIOD * PERIODS * 1000 / RATE; }
@@ -247,7 +288,10 @@ static int adev_open_output_stream(struct audio_hw_device* device, audio_io_hand
 
     pthread_mutex_lock(&dev->lock);
     if (dev->out) ret = -EBUSY;
-    else dev->out = out;
+    else {
+        dev->out = out;
+        dev->wanted = devices;
+    }
     pthread_mutex_unlock(&dev->lock);
     if (ret) {
         free(out);
