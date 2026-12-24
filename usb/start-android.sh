@@ -13,7 +13,12 @@ kept() { for w in $(cat "${CMDLINE:-/proc/cmdline}"); do case "$w" in hma=*|cma_
 # nouserinit: LG starts USB only when webOS asks for it. panic=15: back to webOS after a crash
 line() { echo "$(kept)noresume nouserinit panic=15 loglevel=7 androidboot.hardware=o20n androidboot.boot_devices=any androidboot.selinux=permissive ${EXTRA:-}"; }
 DEV=$(df "$HERE" | tail -1 | awk '{print $1}'); DISK=$(echo "${DEV##*/}" | sed 's/[0-9]*$//')
-name() { sed -n 's/^PARTNAME=//p' "$SYS/class/block/$1/uevent" 2>/dev/null; }
+# webOS's own kernel leaves the name out of uevent, but webOS makes links with the names
+LINKS=${LINKS:-/dev/disk/by-partlabel}
+name() {
+  n1=$(sed -n 's/^PARTNAME=//p' "$SYS/class/block/$1/uevent" 2>/dev/null); [ -n "$n1" ] && { echo "$n1"; return; }
+  for l in "$LINKS"/*; do t=$(readlink "$l") && [ "${t##*/}" = "$1" ] && { echo "${l##*/}"; return; }; done
+}
 check() {
   case "$DEV" in /dev/*) ;; *) echo "run this from the USB drive"; return 1;; esac
   for f in Image ramdisk.img kexec md5sums; do [ -s $f ] || { echo "missing: $f"; return 1; }; done
