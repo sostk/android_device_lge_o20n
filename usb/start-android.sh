@@ -10,8 +10,9 @@ SYS=${SYS:-/sys}
 # Of webOS's boot settings only the memory layout, clock and console are taken over. Not the ones that write crash logs to the
 # TV's flash (mmcoops=, wdtlog=), LG's fast start (snapshot, resume=) or its root file system.
 kept() { for w in $(cat "${CMDLINE:-/proc/cmdline}"); do case "$w" in hma=*|cma_on|cma_on=*|cma_dev=*|mem=*|memmap=*|coherent_pool=*|lpj=*|console=*|earlycon=*) printf '%s ' "$w";; esac; done; }
+# c1boot: answer the control chip at once and show the kernel messages on the screen for the first 2 minutes
 # nouserinit: LG starts USB only when webOS asks for it. panic=15: back to webOS after a crash
-line() { echo "$(kept)noresume nouserinit panic=15 loglevel=7 androidboot.hardware=o20n androidboot.boot_devices=any androidboot.selinux=permissive ${EXTRA:-}"; }
+line() { echo "$(kept)noresume c1boot nouserinit panic=15 loglevel=7 androidboot.hardware=o20n androidboot.boot_devices=any androidboot.selinux=permissive ${EXTRA:-}"; }
 DEV=$(df "$HERE" | tail -1 | awk '{print $1}'); DISK=$(echo "${DEV##*/}" | sed 's/[0-9]*$//')
 # webOS's own kernel leaves the name out of uevent, but webOS makes links with the names
 LINKS=${LINKS:-/dev/disk/by-partlabel}
