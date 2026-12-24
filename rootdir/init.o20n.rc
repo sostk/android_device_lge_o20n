@@ -1,0 +1,17 @@
+on early-init
+    mount debugfs debugfs /sys/kernel/debug mode=755
+
+on init
+    # this kernel has no binderfs, the devices are always there
+    symlink /dev/binder /dev/binderfs/binder
+    symlink /dev/hwbinder /dev/binderfs/hwbinder
+    symlink /dev/vndbinder /dev/binderfs/vndbinder
+
+on fs
+    mount_all /vendor/etc/fstab.o20n --early
+
+on late-fs
+    mount_all /vendor/etc/fstab.o20n --late
+
+on boot
+    setprop sys.usb.configfs 0
