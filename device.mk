@@ -37,6 +37,14 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.vulkan.level-0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.level.xml \
     frameworks/native/data/etc/android.hardware.vulkan.version-1_1.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.version.xml
 
+# The 4.4 kernel can't do the newer userfaultfd memory cleanup of Java programs. Without this line the whole system is
+# compiled again on the TV at the first start.
+PRODUCT_ENABLE_UFFD_GC := false
+
+# The key storage service refuses to start its work without these dates
+VENDOR_SECURITY_PATCH = $(PLATFORM_SECURITY_PATCH)
+BOOT_SECURITY_PATCH = $(PLATFORM_SECURITY_PATCH)
+
 # Services that only pretend or work in software, until the real hardware is supported
 PRODUCT_PACKAGES += \
     android.hardware.health-service.example \

@@ -1,4 +1,8 @@
 on early-init
+    # there is no driver for a hardware random generator, prng_seeder would wait forever without one
+    symlink /dev/urandom /dev/hw_random
+    # more time before Android thinks that something hangs, for slow starts: androidboot.hw_timeout_multiplier=50 in the emulator
+    setprop ro.hw_timeout_multiplier ${ro.boot.hw_timeout_multiplier:-1}
     # drawn by the processor, unless the command line asks for the Mali driver
     setprop ro.hardware.vulkan ${ro.boot.hardware.vulkan:-pastel}
     # the kernel looks for firmware only in /lib/firmware by itself

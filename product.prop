@@ -7,3 +7,6 @@ bluetooth.profile.asha.central.enabled=true
 bluetooth.profile.avrcp.target.enabled=true
 bluetooth.profile.gatt.enabled=true
 bluetooth.profile.hid.host.enabled=true
+
+## Graphics: don't prepare every kind of drawing at the start, without the Mali driver that delays the first picture for long
+service.sf.prime_shader_cache=0

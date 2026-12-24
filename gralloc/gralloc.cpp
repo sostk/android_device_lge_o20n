@@ -17,7 +17,9 @@
 
 // not in libion's headers: heap number and flag of the 4.4 kernel
 static constexpr unsigned kIonSystemHeap = 1u << 0;
-static constexpr unsigned kIonFlagCached = 1u << 0;
+// Cached, and we say ourselves when to write the cache back (gralloc_unlock). Then ION maps the whole picture at once.
+// With only the first bit it maps every 4 KB on its first use, and takes all of them away again after each write back.
+static constexpr unsigned kIonFlagCached = 1u << 0 | 1u << 1;
 
 static constexpr int kStrideAlign = 64;  // pixels, enough for the Mali and for video
 

@@ -9,3 +9,4 @@
 /vendor/lib(64)?/hw/vulkan\.pastel\.so        u:object_r:same_process_hal_file:s0
 /vendor/bin/o20n-amp                          u:object_r:o20n_amp_exec:s0
 /vendor/bin/hw/android\.hardware\.tv\.hdmi-service\.o20n u:object_r:hal_tv_hdmi_o20n_exec:s0
+/vendor/bin/hw/android\.hardware\.security\.keymint-service\.nonsecure u:object_r:hal_keymint_default_exec:s0
