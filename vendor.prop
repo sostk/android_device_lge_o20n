@@ -1,0 +1,10 @@
+## Graphics
+debug.hwui.renderer=skiagl
+debug.renderengine.backend=skiaglthreaded
+debug.sf.nobootanimation=0
+ro.hardware.egl=angle
+ro.hardware.gralloc=o20n
+ro.opengles.version=196609
+ro.sf.lcd_density=320
+ro.surface_flinger.running_without_sync_framework=true
+ro.surface_flinger.supports_background_blur=0

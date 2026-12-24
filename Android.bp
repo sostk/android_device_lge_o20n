@@ -1,0 +1,13 @@
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+
+soong_namespace {}
+
+// The Mali driver is 64 bit only. 32 bit apps get SwiftShader (drawn by the processor) under the same name.
+install_symlink {
+    name: "vulkan.o20n_32_symlink",
+    soc_specific: true,
+    installed_location: "lib/hw/vulkan.o20n.so",
+    symlink_target: "vulkan.pastel.so",
+}

@@ -1,5 +1,7 @@
 DEVICE_PATH := device/lge/o20n
 
+TARGET_BOARD_PLATFORM := o20n
+
 # 4 x Cortex-A55
 TARGET_ARCH := arm64
 TARGET_ARCH_VARIANT := armv8-2a
@@ -28,8 +30,10 @@ BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4
 TARGET_COPY_OUT_VENDOR := vendor
 BOARD_USERDATAIMAGE_PARTITION_SIZE := 4294967296
 
-# first try: log SELinux denials instead of blocking
+TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
+TARGET_PRODUCT_PROP += $(DEVICE_PATH)/product.prop
+
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 
--include vendor/lge/o20n/BoardConfigVendor.mk
+include vendor/lge/o20n/BoardConfigVendor.mk

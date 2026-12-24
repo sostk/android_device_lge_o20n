@@ -1,4 +1,6 @@
 on early-init
+    # drawn by the processor, unless the command line asks for the Mali driver
+    setprop ro.hardware.vulkan ${ro.boot.hardware.vulkan:-pastel}
     mount debugfs debugfs /sys/kernel/debug mode=755
 
 on init

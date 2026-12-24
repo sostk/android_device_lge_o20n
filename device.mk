@@ -11,36 +11,29 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/emulated_storage.mk)
 $(call inherit-product, frameworks/native/build/phone-xhdpi-2048-dalvik-heap.mk)
 
 PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/rootdir/fstab.o20n:$(TARGET_COPY_OUT_RAMDISK)/fstab.o20n \
-    $(LOCAL_PATH)/rootdir/fstab.o20n:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.o20n \
-    $(LOCAL_PATH)/rootdir/init.o20n.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.o20n.rc \
-    $(LOCAL_PATH)/rootdir/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
+    $(LOCAL_PATH)/init-files/fstab.o20n:$(TARGET_COPY_OUT_RAMDISK)/fstab.o20n \
+    $(LOCAL_PATH)/init-files/fstab.o20n:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.o20n \
+    $(LOCAL_PATH)/init-files/init.o20n.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.o20n.rc \
+    $(LOCAL_PATH)/init-files/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
-# Graphics. There is no Mali driver for Android for this TV, so the processor draws everything:
-# apps -> ANGLE (OpenGL ES on Vulkan) -> SwiftShader (Vulkan on the processor)
-PRODUCT_SOONG_NAMESPACES += device/generic/goldfish-opengl external/mesa3d device/generic/goldfish
+# Graphics: apps -> ANGLE (OpenGL ES) -> Vulkan. Vulkan is SwiftShader (drawn by the processor) unless the kernel command line
+# has androidboot.hardware.vulkan=o20n, then it is the Mali driver from the vendor tree.
 PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER := true
 PRODUCT_PACKAGES += \
     libEGL_angle \
     libGLESv1_CM_angle \
     libGLESv2_angle \
     vulkan.pastel \
-    android.hardware.graphics.allocator-service.minigbm \
-    mapper.minigbm \
-    android.hardware.graphics.composer3-service.ranchu
-PRODUCT_VENDOR_PROPERTIES += \
-    ro.hardware.egl=angle \
-    ro.hardware.vulkan=pastel \
-    ro.hardware.gralloc=minigbm \
-    ro.opengles.version=196609 \
-    ro.sf.lcd_density=320 \
-    ro.vendor.hwcomposer.mode=client \
-    ro.vendor.hwcomposer.display_finder_mode=drm \
-    ro.surface_flinger.running_without_sync_framework=true \
-    ro.surface_flinger.supports_background_blur=0 \
-    debug.hwui.renderer=skiagl \
-    debug.renderengine.backend=skiaglthreaded \
-    debug.sf.nobootanimation=0
+    vulkan.o20n_32_symlink \
+    gralloc.o20n \
+    android.hardware.graphics.allocator@2.0-impl \
+    android.hardware.graphics.allocator@2.0-service \
+    android.hardware.graphics.mapper@2.0-impl \
+    android.hardware.graphics.composer@2.1-service
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.vulkan.compute-0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.compute.xml \
+    frameworks/native/data/etc/android.hardware.vulkan.level-0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.level.xml \
+    frameworks/native/data/etc/android.hardware.vulkan.version-1_1.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.version.xml
 
 # Services that only pretend or work in software, until the real hardware is supported
 PRODUCT_PACKAGES += \
@@ -70,7 +63,7 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.ethernet.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.ethernet.xml \
     frameworks/native/data/etc/android.hardware.usb.host.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.usb.host.xml
 
-# adb over the network from the first start, there is no USB cable to the TV
-PRODUCT_PRODUCT_PROPERTIES += persist.adb.tcp.port=5555
+# Soong namespaces
+PRODUCT_SOONG_NAMESPACES += $(LOCAL_PATH)
 
-$(call inherit-product-if-exists, vendor/lge/o20n/o20n-vendor.mk)
+$(call inherit-product, vendor/lge/o20n/o20n-vendor.mk)

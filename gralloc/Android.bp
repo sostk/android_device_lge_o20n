@@ -1,0 +1,25 @@
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+
+// Graphics memory from /dev/ion and the screen on /dev/fb0
+cc_library_shared {
+    name: "gralloc.o20n",
+    relative_install_path: "hw",
+    vendor: true,
+    srcs: [
+        "gralloc.cpp",
+        "framebuffer.cpp",
+    ],
+    header_libs: ["libhardware_headers"],
+    static_libs: ["libion"],
+    shared_libs: [
+        "libcutils",
+        "liblog",
+    ],
+    cflags: [
+        "-DLOG_TAG=\"gralloc.o20n\"",
+        "-Wall",
+        "-Werror",
+    ],
+}
