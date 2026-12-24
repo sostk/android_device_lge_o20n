@@ -1,0 +1,4 @@
+# USB drive only. Never list the TV's own flash (mmcblk0) here.
+/dev/block/by-name/c1_system    /        ext4  ro,barrier=1                 wait,first_stage_mount
+/dev/block/by-name/c1_vendor    /vendor  ext4  ro,barrier=1                 wait,first_stage_mount
+/dev/block/by-name/c1_userdata  /data    ext4  noatime,nosuid,nodev         wait,check
