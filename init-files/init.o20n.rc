@@ -29,3 +29,10 @@ on post-fs-data
 
 on boot
     setprop sys.usb.configfs 0
+
+# adb over the network on debug builds. Android only starts it for a USB cable, which the TV can't have.
+on property:sys.boot_completed=1 && property:ro.debuggable=1
+    start adbd
+
+on boot && property:ro.debuggable=1
+    start adbd

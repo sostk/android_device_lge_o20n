@@ -40,7 +40,7 @@ PRODUCT_PACKAGES += \
     android.hardware.health-service.example \
     android.hardware.power-service.example \
     android.hardware.security.keymint-service.nonsecure \
-    android.hardware.gatekeeper-service.nonsecure \
+    com.android.hardware.gatekeeper.nonsecure \
     android.hardware.usb-service.example \
     android.hardware.drm@latest-service.clearkey
 

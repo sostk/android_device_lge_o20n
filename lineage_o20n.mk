@@ -2,6 +2,8 @@
 
 # Not set in time to check, so set before everything else
 PRODUCT_IS_ATV := true
+# the old media service would never be found, sound and video in software go through Codec2
+TARGET_SUPPORTS_OMX_SERVICE := false
 
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
 $(call inherit-product, device/google/atv/products/atv_base.mk)

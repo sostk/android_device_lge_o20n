@@ -14,6 +14,16 @@ Android TV (LineageOS 22.2, Android 15) for the LG OLED C1 from 2021, LG's platf
 | `android_kernel_lge_o20n` | `kernel/lge/o20n` |
 | `proprietary_vendor_lge_o20n` | `vendor/lge/o20n` |
 
+## Kernel command line
+
+| Option | Why |
+|---|---|
+| `androidboot.hardware=o20n` | picks `init.o20n.rc` and `fstab.o20n` |
+| `androidboot.boot_devices=any` | gives the USB drive's partitions their names in `/dev/block/by-name` |
+| `androidboot.selinux=permissive` | the security rules aren't finished |
+
+The USB drive needs a GPT table with the partitions `c1_system`, `c1_vendor` and `c1_userdata`.
+
 ## Files from the TV
 
 `./extract-files.py <dump>` fills `vendor/lge/o20n`. The dump folder has:
