@@ -1,8 +1,21 @@
 #!/vendor/bin/sh
-# debug builds only: keep the logs of the last 3 starts on the USB drive's FAT partition, readable on any computer
+# debug builds only: keep the logs of the last 3 starts on the USB drive's FAT partition, readable on any computer.
+# With androidboot.o20n.shots=1 also pictures: shot-*.png is what Android draws, screen-*.gz the TV's real picture memory.
+# Never "sync" here: that waits for all of Android's data too, for minutes on a slow drive.
 L=/mnt/vendor/boot/logs; mkdir -p $L
 rm -rf $L/start-3; mv $L/start-2 $L/start-3; mv $L/start-1 $L/start-2; mkdir $L/start-1; cd $L/start-1 || exit 1
-dmesg > kernel.txt; getprop > settings.txt
+up() { read u rest < /proc/uptime; echo ${u%%.*}; }
+keep() { fsync $1.new && mv $1.new $1 && fsync $1; }   # the old one stays until the new one is complete
 (while true; do /system/bin/logcat -b all -v threadtime -f android.txt -r 8192 -n 3; sleep 1; done) &
-i=0; while [ $i -lt 120 ]; do dmesg > kernel.txt; sync; i=$((i + 1)); sleep 5; done   # the first 10 minutes, the TV may hang
-while true; do sleep 60; dmesg > kernel.txt; sync; done
+(while true; do for f in android.txt*; do fsync $f; done; sleep 2; done) &
+[ "$(getprop ro.boot.o20n.shots)" = 1 ] && (
+  n=0; while [ $n -lt 60 ]; do
+    t=$(up); /system/bin/screencap -p shot.new 2>> shots.txt && [ -s shot.new ] && fsync shot.new && mv shot.new shot-$t.png && fsync shot-$t.png
+    if [ $((n % 3)) = 0 ]; then gzip -1 < /dev/graphics/fb0 > screen.new 2>> shots.txt; fsync screen.new; mv screen.new screen-$t.gz; fsync screen-$t.gz; cat /proc/lg/fbdev/status > screen-$t.txt 2>/dev/null; fi
+    echo "picture $n at $t s, done at $(up) s" >> shots.txt; fsync shots.txt; n=$((n + 1)); sleep 10
+  done ) &
+i=0; while true; do
+  dmesg > kernel.txt.new; keep kernel.txt; getprop > settings.txt.new; keep settings.txt
+  { up; ps -A -o PID,ETIME,TIME,RSS,NAME; cat /proc/meminfo; } > programs.txt.new; keep programs.txt
+  i=$((i + 1)); [ $i -lt 120 ] && sleep 5 || sleep 60
+done
