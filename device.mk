@@ -16,6 +16,7 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init-files/init.o20n.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.o20n.rc \
     $(LOCAL_PATH)/init-files/LG_remote_and_TV_buttons.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/LG_remote_and_TV_buttons.kl \
     $(LOCAL_PATH)/init-files/o20n-log.sh:$(TARGET_COPY_OUT_VENDOR)/etc/o20n-log.sh \
+    $(LOCAL_PATH)/init-files/o20n-setup.sh:$(TARGET_COPY_OUT_VENDOR)/etc/o20n-setup.sh \
     $(LOCAL_PATH)/init-files/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
 # Graphics: apps -> ANGLE (OpenGL ES) -> Vulkan. Vulkan is SwiftShader (drawn by the processor) unless the kernel command line

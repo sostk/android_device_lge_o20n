@@ -77,3 +77,14 @@ service o20n_log /vendor/bin/sh /vendor/etc/o20n-log.sh
     seclabel u:r:su:s0
     disabled
     oneshot
+
+# for tests: androidboot.o20n.skip_setup=1 leaves the setup out
+on zygote-start && property:ro.debuggable=1 && property:ro.boot.o20n.skip_setup=*
+    start o20n_setup
+
+service o20n_setup /vendor/bin/sh /vendor/etc/o20n-setup.sh
+    user root
+    group root
+    seclabel u:r:su:s0
+    disabled
+    oneshot
