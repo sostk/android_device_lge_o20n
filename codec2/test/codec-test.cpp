@@ -1,0 +1,127 @@
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+// codec-test <codec name> <file.264> <width> <height> [checksums|speed] [flush after n pictures]: decodes a stream with access unit delimiters through Android's
+// MediaCodec. One line per picture: number, time, checksum of the picture as NV12, like "ffmpeg -pix_fmt nv12 -f framecrc".
+// With a file of such checksums it says how many are right. "speed": no checksums, they take longer than the decoder.
+// With a flush: after n pictures everything is thrown away and the file starts again, like a jump in a video.
+//
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <media/NdkMediaCodec.h>
+
+static double now() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
+
+static void adler(const uint8_t* d, int n, int step, uint32_t& a, uint32_t& b) {
+    while (n--) { a = (a + *d) % 65521; b = (b + a) % 65521; d += step; }
+}
+
+// "image-data" of the output format, MediaImage2 in media/hardware/VideoAPI.h
+struct Image {
+    uint32_t type, planes, width, height, bits, bitsAllocated;
+    struct { uint32_t offset; int32_t colInc, rowInc; uint32_t horiz, vert; } plane[4];
+};
+
+int main(int c, char** v) {
+    if (c < 5) { fprintf(stderr, "usage: codec-test <codec> <file.264> <width> <height> [checksums]\n"); return 2; }
+    std::ifstream in(v[2], std::ios::binary);
+    const std::vector<uint8_t> es((std::istreambuf_iterator<char>(in)), {});
+    std::vector<uint32_t> want;
+    const bool speed = c > 5 && !strcmp(v[5], "speed");
+    int flushAt = c > 6 ? atoi(v[6]) : 0;
+    if (c > 5 && !speed) for (std::ifstream f(v[5]); f;) { std::string s; if (std::getline(f, s) && !s.empty()) want.push_back(strtoul(s.c_str(), nullptr, 16)); }
+    setvbuf(stdout, nullptr, _IOLBF, 0);
+
+    AMediaCodec* codec = AMediaCodec_createCodecByName(v[1]);
+    if (!codec) { printf("no codec %s\n", v[1]); return 1; }
+    AMediaFormat* format = AMediaFormat_new();
+    AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, "video/avc");
+    AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, atoi(v[3]));
+    AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, atoi(v[4]));
+    AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_COLOR_FORMAT, 0x7f420888);    // YUV420Flexible
+    media_status_t e = AMediaCodec_configure(codec, format, nullptr, nullptr, 0);
+    if (e == AMEDIA_OK) e = AMediaCodec_start(codec);
+    if (e != AMEDIA_OK) { printf("configure or start: %d\n", e); return 1; }
+
+    size_t at = 0;
+    int fed = 0, got = 0, right = 0;
+    bool sentEnd = false, end = false;
+    const double start = now();
+    double last = start;
+    std::vector<uint8_t> chroma;
+    while (!end && now() - last < 5) {
+        ssize_t i = sentEnd ? -1 : AMediaCodec_dequeueInputBuffer(codec, 2000);
+        if (i >= 0) {
+            size_t room, next = at + 5;
+            uint8_t* to = AMediaCodec_getInputBuffer(codec, i, &room);
+            while (next + 5 < es.size() && !(!es[next] && !es[next + 1] && !es[next + 2] && es[next + 3] == 1 && (es[next + 4] & 31) == 9)) next++;
+            if (next + 5 >= es.size()) next = es.size();
+            const size_t n = next - at;
+            if (n > room) { printf("input buffer too small\n"); break; }
+            memcpy(to, es.data() + at, n);
+            at = next;
+            sentEnd = at >= es.size();
+            AMediaCodec_queueInputBuffer(codec, i, 0, n, fed++ * 33333ll, sentEnd ? AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM : 0);
+        }
+        AMediaCodecBufferInfo info;
+        ssize_t o = AMediaCodec_dequeueOutputBuffer(codec, &info, 2000);
+        if (o == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) { AMediaFormat* f = AMediaCodec_getOutputFormat(codec); printf("# %s\n", AMediaFormat_toString(f)); AMediaFormat_delete(f); }
+        if (o < 0) continue;
+        last = now();
+        if (info.size > 0) {
+            uint32_t a = 0, b = 0;    // ffmpeg starts at 0
+            size_t size, n = 0;
+            const uint8_t* p = AMediaCodec_getOutputBuffer(codec, o, &size);
+            void* d = nullptr;
+            int32_t l = 0, t = 0, r = -1, bo = -1;
+            Image m = {};
+            AMediaFormat* f = AMediaCodec_getBufferFormat(codec, o);    // the first pictures may have another layout than the later ones
+            AMediaFormat_getRect(f, AMEDIAFORMAT_KEY_DISPLAY_CROP, &l, &t, &r, &bo);
+            if (AMediaFormat_getBuffer(f, "image-data", &d, &n) && n >= sizeof(m)) memcpy(&m, d, sizeof(m));
+            AMediaFormat_delete(f);
+            const int w = r - l + 1, h = bo - t + 1;
+            bool readable = p && m.planes == 3 && w > 0 && h > 0;
+            for (int k = 0; readable && k < 3; k++) {
+                const int s = k ? 2 : 1;
+                readable = info.offset + m.plane[k].offset + (size_t)m.plane[k].rowInc * (h / s - 1) + (size_t)m.plane[k].colInc * (w / s - 1) < size;
+            }
+            if (!readable) { printf("picture %d cannot be read: %u planes, %dx%d, %zu bytes\n", got, m.planes, w, h, size); }
+            else if (!speed) {
+                p += info.offset;
+                for (int y = 0; y < h; y++) adler(p + m.plane[0].offset + (size_t)y * m.plane[0].rowInc, w, m.plane[0].colInc, a, b);
+                chroma.resize(w);
+                for (int y = 0; y < h / 2; y++) {
+                    for (int k = 0; k < 2; k++) {
+                        const uint8_t* q = p + m.plane[k + 1].offset + (size_t)y * m.plane[k + 1].rowInc;
+                        for (int x = 0; x < w / 2; x++) chroma[2 * x + k] = q[x * m.plane[k + 1].colInc];
+                    }
+                    adler(chroma.data(), w, 1, a, b);
+                }
+            }
+            const uint32_t sum = b << 16 | a;
+            const bool ok = got < (int)want.size() && want[got] == sum;
+            right += ok;
+            if (speed) got++;
+            else printf("%d ts %lld 0x%08x%s %.3f\n", got++, (long long)info.presentationTimeUs, sum, want.empty() ? "" : ok ? " right" : " WRONG", last - start);
+        }
+        end = info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM;
+        AMediaCodec_releaseOutputBuffer(codec, o, false);
+        if (flushAt && got >= flushAt) {
+            printf("# flush after %d pictures, %d right, %d fed\n", got, right, fed);
+            if ((e = AMediaCodec_flush(codec)) != AMEDIA_OK) { printf("flush: %d\n", e); break; }
+            at = 0; fed = got = right = flushAt = 0;
+            sentEnd = end = false;
+        }
+    }
+    printf("# %s: fed %d, got %d pictures, %d right, end %s, %.3f s\n", v[1], fed, got, right, end ? "seen" : "NOT seen", now() - start);
+    AMediaCodec_stop(codec);
+    AMediaCodec_delete(codec);
+    AMediaFormat_delete(format);
+    return !(end && got == fed && (want.empty() || (right == got && got == (int)want.size())));
+}

@@ -6,7 +6,9 @@
 /dev/cec0             0660  system  system
 /dev/video12          0660  system  system
 /dev/video13          0660  system  system
-# video decoder: loading its program
+# video decoder: the decoder, its memory, loading its program
+/dev/vdec             0660  mediacodec  system
+/dev/hma              0660  mediacodec  system
 /dev/fwload_*         0600  root    root
 # Bluetooth
 /dev/stpbt            0660  bluetooth  bluetooth

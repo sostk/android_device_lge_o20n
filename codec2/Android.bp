@@ -1,0 +1,46 @@
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+
+// H.264 in the TV's own video decoder, for Android's Codec2
+cc_binary {
+    name: "android.hardware.media.c2-service.o20n",
+    relative_install_path: "hw",
+    vendor: true,
+    init_rc: ["android.hardware.media.c2-service.o20n.rc"],
+    vintf_fragments: ["android.hardware.media.c2-service.o20n.xml"],
+    defaults: [
+        "libcodec2-hidl-defaults",
+        "libcodec2-aidl-defaults",
+    ],
+    srcs: [
+        "C2LgAvcDec.cpp",
+        "HwDecoder.cpp",
+        "service.cpp",
+    ],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    header_libs: [
+        "libarect_headers",
+        "libnativewindow_headers",
+    ],
+    shared_libs: [
+        "libbase",
+        "libbinder",
+        "libbinder_ndk",
+        "libcodec2_soft_common",
+        "libcutils",
+        "liblog",
+        "libsfplugin_ccodec_utils",
+        "libstagefright_foundation",
+        "libutils",
+    ],
+    static_libs: ["libyuv"],
+}
+
+// decodes a known stream through MediaCodec and compares checksums, debug builds only
+cc_binary {
+    name: "o20n-codec-test",
+    srcs: ["test/codec-test.cpp"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    shared_libs: ["libmediandk"],
+}

@@ -76,7 +76,12 @@ PRODUCT_PACKAGES += \
 
 # video decoder
 PRODUCT_PACKAGES += \
-    o20n-fwload
+    o20n-fwload \
+    android.hardware.media.c2-service.o20n
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/codec2/media_codecs.xml:$(TARGET_COPY_OUT_VENDOR)/etc/media_codecs.xml
+PRODUCT_PACKAGES_DEBUG += \
+    o20n-codec-test
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/audio/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
