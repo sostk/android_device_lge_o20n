@@ -73,6 +73,11 @@ PRODUCT_PACKAGES += \
     audio_dsp0.bin_symlink \
     audio_dsp1.bin_symlink \
     o20n-amp
+
+# video decoder
+PRODUCT_PACKAGES += \
+    o20n-fwload
+
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/audio/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
     frameworks/av/services/audiopolicy/config/bluetooth_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_audio_policy_configuration_7_0.xml \

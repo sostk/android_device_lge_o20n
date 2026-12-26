@@ -6,6 +6,8 @@
 /dev/cec0             0660  system  system
 /dev/video12          0660  system  system
 /dev/video13          0660  system  system
+# video decoder: loading its program
+/dev/fwload_*         0600  root    root
 # Bluetooth
 /dev/stpbt            0660  bluetooth  bluetooth
 # never let anything in Android open the TV's own flash

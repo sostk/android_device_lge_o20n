@@ -53,6 +53,16 @@ on property:vendor.o20n.sound=ready && property:persist.vendor.o20n.speakers=1
 on property:persist.vendor.o20n.speakers=0
     start o20n_amp_mute
 
+# the video decoder's own processor gets its program, without it the kernel tries again and again to restart it
+on post-fs-data
+    exec_start o20n_fwload_vdec
+
+service o20n_fwload_vdec /vendor/bin/o20n-fwload /dev/fwload_vdec /vendor/firmware/vdec.bin
+    user root
+    group root
+    disabled
+    oneshot
+
 service o20n_amp /vendor/bin/o20n-amp start unmute
     user root
     group root

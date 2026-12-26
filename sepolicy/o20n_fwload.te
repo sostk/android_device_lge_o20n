@@ -1,0 +1,8 @@
+# loads the video decoder's program, see fwload/o20n-fwload.c
+type o20n_fwload, domain;
+type o20n_fwload_exec, exec_type, vendor_file_type, file_type;
+type o20n_fwload_device, dev_type;
+
+init_daemon_domain(o20n_fwload)
+
+allow o20n_fwload o20n_fwload_device:chr_file rw_file_perms;
