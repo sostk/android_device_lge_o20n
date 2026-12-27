@@ -16,6 +16,8 @@
 /dev/video70          0660  mediacodec  system
 # the window on the screen that shows a video
 /dev/video30          0660  system      graphics
+# brightness curve and colours of that window, for HDR
+/dev/video50          0660  system      graphics
 /dev/fwload_*         0600  root    root
 # Bluetooth
 /dev/stpbt            0660  bluetooth  bluetooth

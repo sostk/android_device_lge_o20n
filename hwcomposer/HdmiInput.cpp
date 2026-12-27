@@ -23,7 +23,7 @@ constexpr auto kLookEvery = std::chrono::milliseconds(250);
 
 // LG's additions to V4L2, linux/v4l2-ext/videodev2-ext.h
 constexpr uint32_t kHdmi = V4L2_CID_USER_BASE + 0x5000, kVsc = V4L2_CID_USER_BASE + 0x2000;
-constexpr uint32_t kTiming = kHdmi + 0, kConnected = kHdmi + 8, kDisconnect = kHdmi + 12;
+constexpr uint32_t kTiming = kHdmi + 0, kDrm = kHdmi + 1, kAvi = kHdmi + 4, kConnected = kHdmi + 8, kDisconnect = kHdmi + 12;
 constexpr uint32_t kWinRegion = kVsc + 0, kConnectInfo = kVsc + 12;
 constexpr uint32_t kFromNothing = 0, kFromHdmi = 3, kToNothing = 0, kToDisplay = 1;
 struct rect16 { uint16_t x, y, w, h; };
@@ -35,10 +35,25 @@ struct timing_info {
     uint32_t hdmi, depth;
     uint8_t lowLatency;
 };
+struct drm_info {
+    uint32_t port;
+    uint8_t version, length;
+    uint32_t eotf, meta;
+    uint16_t primaries[6], white[2], maxMastering, minMastering, maxContent, maxAverage;
+};
+struct avi_info {
+    uint32_t port, mode, encoding, activeInfo, barInfo, scanInfo, colorimetry, aspect, activeAspect, scaling;
+    uint8_t vic, repeat;
+    uint32_t itContent, extendedColorimetry, rgbRange, yccRange, contentType, moreColorimetry;
+    uint16_t bars[4];
+    uint32_t packetStatus;
+    uint8_t packet[31];
+};
 struct connection_state { uint32_t port; uint8_t state; };
 struct win_region { rect16 crop, size, out; uint32_t rotation; };
 struct connect_info { uint32_t source; uint8_t index, attr; uint32_t to; };
 static_assert(sizeof(timing_info) == 40 && sizeof(connection_state) == 8 && sizeof(win_region) == 28 && sizeof(connect_info) == 12);
+static_assert(sizeof(drm_info) == 40 && sizeof(avi_info) == 112);
 
 template <typename T>
 bool control(int fd, bool set, uint32_t id, T* value) {
@@ -115,6 +130,7 @@ void HdmiInput::hide() {
     if (mWindow >= 0) {
         connect_info nothing = {kFromNothing, 0, 0, kToNothing};
         control(mWindow, true, kConnectInfo, &nothing);
+        mHdr.set(mWindow, {});  // for whatever is shown there next
         close(mWindow);
     }
     if (mPorts >= 0) {
@@ -137,6 +153,23 @@ HdmiInput::Size HdmiInput::signal() {
     return s.w >= 320 && s.w <= 4096 && s.h >= 200 && s.h <= 2304 ? s : Size{0, 0};
 }
 
+// what the device says about its picture
+Hdr::Picture HdmiInput::kind(const Size& s) {
+    Hdr::Picture p;
+    drm_info d = {};
+    d.port = mPort;
+    if (control(mPorts, false, kDrm, &d) && (d.eotf == 2 || d.eotf == 3)) p.type = d.eotf == 2 ? Hdr::HDR10 : Hdr::HLG;
+    if (p.type == Hdr::HDR10) p.peak = Hdr::peak(d.maxMastering, d.maxContent);
+    avi_info a = {};
+    a.port = mPort;
+    if (!control(mPorts, false, kAvi, &a)) return p;
+    if (a.colorimetry == 3 && (a.extendedColorimetry == 5 || a.extendedColorimetry == 6)) p.colours = 2;
+    else if (a.colorimetry == 1) p.colours = 0;
+    else if (a.colorimetry == 2 || a.encoding == 0 || a.encoding == 3) p.colours = 1;
+    else p.colours = s.h > 576;     // it doesn't say
+    return p;
+}
+
 bool HdmiInput::place(const Size& s, const Rect& to, const Shape& shape) {
     const Shape::Rect f = shape.from(s.w, s.h), r = shape.at(s.w, s.h, {to.x, to.y, to.w, to.h});
     auto w16 = [](int v) { return (uint16_t)v; };
@@ -149,6 +182,8 @@ void HdmiInput::follow() {
     Size seen = {}, placed = {};
     Rect at = {};
     Shape as;
+    Hdr::Picture kindSeen, kindSet;
+    bool told = false;
     std::unique_lock<std::mutex> l(mLock);
     while (!mStop) {
         const Rect to = mTo;
@@ -157,6 +192,13 @@ void HdmiInput::follow() {
         char text[PROPERTY_VALUE_MAX];
         property_get(SHAPE_PROPERTY, text, "");
         const Shape shape = Shape::parse(text);
+        const Hdr::Picture what = now.w ? kind(now) : Hdr::Picture{};
+        if (now.w && now == seen && what == kindSeen && (!told || !(what == kindSet))) {
+            mHdr.set(mWindow, what);
+            kindSet = what;
+            told = true;
+        }
+        kindSeen = what;
         // twice the same: while a device changes its picture, the numbers can be half old, half new
         if (now.w && now == seen && to.w && (!(now == placed) || !(to == at) || !(shape == as)) && place(now, to, shape)) {
             placed = now;

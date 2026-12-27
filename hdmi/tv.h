@@ -28,7 +28,7 @@ struct Io {
     virtual int ioctl(int fd, unsigned long request, void* arg);
 };
 
-std::array<uint8_t, 256> makeEdid(int port, bool dolby);
+std::array<uint8_t, 256> makeEdid(int port, bool dolby, bool hdr);
 
 class Tv {
   public:
@@ -62,6 +62,7 @@ class Tv {
     /* Called from the class's own thread. A new listener first hears about everything that is already connected. */
     void onHotplug(std::function<void(int port, bool connected)> f);
     void dolby(std::function<int()> wanted); /* before start(): which ports may send Dolby sound, bit 0 is HDMI 1. Asked again all the time */
+    void hdr(bool on); /* before start(): may devices send HDR10 and HLG? */
     void onCable(std::function<void(int port, bool connected)> f); /* the same for a second listener */
     void onMessage(std::function<void(const uint8_t* message, size_t length)> f);
     void onEarc(std::function<void(Earc)> state, std::function<void(const std::vector<uint8_t>&)> capabilities);
@@ -87,6 +88,7 @@ class Tv {
     std::function<void(int, bool)> mHotplug, mCable;
     std::function<int()> mDolbyWanted; /* only before the thread starts */
     int mDolby = 0;
+    bool mHdr = false; /* only before the thread starts */
     bool writeEdids();
     std::function<void(const uint8_t*, size_t)> mMessage;
     std::function<void(Earc)> mEarcState;

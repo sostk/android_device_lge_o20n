@@ -14,6 +14,7 @@
 #include <mutex>
 #include <thread>
 
+#include "Hdr.h"
 #include "Shape.h"
 
 class HdmiInput {
@@ -35,12 +36,14 @@ private:
     bool start(int port);
     void follow();
     Size signal();
+    Hdr::Picture kind(const Size& s);
     bool place(const Size& s, const Rect& to, const Shape& shape);
 
     const int mScreenWidth, mScreenHeight;
     int mPort = 0, mPorts = -1, mWindow = -1;
     int mFailed = 0;        // the port that didn't open, and until when it isn't tried again
     std::chrono::steady_clock::time_point mRetryAt;
+    Hdr mHdr;
     std::thread mThread;    // a device can change its picture size at any time
     std::mutex mLock;       // for the two below
     std::condition_variable mWake;

@@ -24,6 +24,9 @@ lgse/news.txt:vendor/etc/lgse/news.txt
 lgse/sports.txt:vendor/etc/lgse/sports.txt
 lgse/standard.txt:vendor/etc/lgse/standard.txt
 
+# LG's HDR brightness curves and colours for the panel
+hdr/hdr.bin:vendor/etc/hdr.bin
+
 # Graphics
 malisx2/vulkan.o20n.so:vendor/lib64/hw/vulkan.o20n.so;FIX_SONAME
 

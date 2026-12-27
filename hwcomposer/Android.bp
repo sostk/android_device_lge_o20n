@@ -13,6 +13,7 @@ cc_binary {
         "hwcomposer.cpp",
         "service.cpp",
         "HdmiInput.cpp",
+        "Hdr.cpp",
         "VideoPlane.cpp",
     ],
     header_libs: ["android.hardware.graphics.composer@2.1-passthrough"],
