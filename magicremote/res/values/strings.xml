@@ -7,6 +7,10 @@
     <string name="shake">Shake to show it</string>
     <string name="hide">Hide it after</string>
     <string name="reset">Back to the usual settings</string>
+    <string name="app_button">%1$s button</string>
+    <string name="app_usual">Usual app</string>
+    <string name="app_missing">Not installed</string>
+    <string name="no_app">%1$s isn\'t installed. Which app should its button open?</string>
     <string name="model">Model</string>
     <string name="battery">Batteries</string>
     <string name="firmware">Firmware</string>

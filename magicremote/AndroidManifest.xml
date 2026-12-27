@@ -16,13 +16,14 @@
         android:theme="@style/Screen">
         <!-- Android's settings show this while the remote is connected
              (patches/packages_apps_TvSettings-magic-remote.patch) -->
-        <activity android:name=".SettingsActivity" android:exported="true"
+        <activity android:name=".SettingsActivity" android:exported="true" android:launchMode="singleTop"
             android:configChanges="keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="org.o20n.magicremote.SETTINGS" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <receiver android:name=".ButtonReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />

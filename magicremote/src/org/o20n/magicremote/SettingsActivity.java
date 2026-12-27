@@ -1,7 +1,9 @@
 package org.o20n.magicremote;
 
 import android.app.Activity;
-import android.content.res.ColorStateList;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.hardware.input.InputManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -14,14 +16,24 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
 
-/** One row for each setting: OK or a click takes the next choice, left and right go through them. */
+/**
+ * One row for each setting: OK or a click takes the next choice, left and right go through them. The app buttons have a
+ * list to choose from.
+ */
 public class SettingsActivity extends Activity implements InputManager.InputDeviceListener {
+    /** The name of an AppButton whose app isn't installed. */
+    static final String EXTRA_BUTTON = "button";
     private static final int REFRESH_MS = 2000;
 
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final EnumMap<Remote.Setting, TextView> mChoices = new EnumMap<>(Remote.Setting.class);
+    private final EnumMap<AppButton, TextView> mApps = new EnumMap<>(AppButton.class);
+    private AlertDialog mDialog;
     private LinearLayout mList;
     private TextView mModel;
     private TextView mBattery;
@@ -58,6 +70,11 @@ public class SettingsActivity extends Activity implements InputManager.InputDevi
             });
             mChoices.put(s, choice);
         }
+        for (AppButton b : AppButton.values()) {
+            TextView app = row(R.string.app_button, true, v -> chooseApp(b, R.string.app_button));
+            ((TextView) ((LinearLayout) app.getParent()).getChildAt(0)).setText(getString(R.string.app_button, b.label));
+            mApps.put(b, app);
+        }
         row(R.string.reset, true, v -> {
             if (!Remote.reset(this)) failed();
             showChoices();
@@ -71,13 +88,21 @@ public class SettingsActivity extends Activity implements InputManager.InputDevi
         setContentView(scroll);
         showChoices();
         ((View) mChoices.get(Remote.Setting.POINTER).getParent()).requestFocus();
+        if (state == null) askForButton(getIntent());
     }
 
     @Override
     protected void onStart() {
         super.onStart();
         getSystemService(InputManager.class).registerInputDeviceListener(this, mHandler);
+        showChoices();    // an app could be new or gone
         mRefresh.run();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (mDialog != null) mDialog.dismiss();
+        super.onDestroy();
     }
 
     @Override
@@ -102,6 +127,52 @@ public class SettingsActivity extends Activity implements InputManager.InputDevi
     private void showChoices() {
         mChoices.forEach((s, view) -> view.setText(
                 "\u2039  " + getResources().getStringArray(s.names)[Remote.get(this, s)] + "  \u203a"));
+        mApps.forEach((b, view) -> view.setText(appName(b)));
+    }
+
+    /** From ButtonReceiver: its app isn't installed. */
+    private void askForButton(Intent intent) {
+        String name = intent.getStringExtra(EXTRA_BUTTON);
+        for (AppButton b : AppButton.values()) {
+            if (!b.name().equals(name)) continue;
+            ((View) mApps.get(b).getParent()).requestFocus();
+            chooseApp(b, R.string.no_app);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        askForButton(intent);
+    }
+
+    private void chooseApp(AppButton button, int title) {
+        Map<String, String> apps = AppButton.apps(this);
+        List<String> names = new ArrayList<>(apps.keySet());
+        List<String> packages = new ArrayList<>(apps.values());
+        names.add(0, getString(R.string.app_usual));
+        packages.add(0, null);
+        if (mDialog != null) mDialog.dismiss();
+        mDialog = new AlertDialog.Builder(this)
+                .setTitle(getString(title, button.label))
+                .setSingleChoiceItems(names.toArray(new String[0]), packages.indexOf(button.chosen(this)),
+                        (dialog, which) -> {
+                            button.choose(this, packages.get(which));
+                            showChoices();
+                            dialog.dismiss();
+                        })
+                .show();
+    }
+
+    private String appName(AppButton button) {
+        Intent intent = button.intent(this);
+        if (intent == null) return getString(R.string.app_missing);
+        PackageManager pm = getPackageManager();
+        try {
+            return pm.getApplicationInfo(intent.getComponent().getPackageName(), 0).loadLabel(pm).toString();
+        } catch (PackageManager.NameNotFoundException e) {
+            return getString(R.string.app_missing);
+        }
     }
 
     private void showInfo() {
@@ -131,13 +202,10 @@ public class SettingsActivity extends Activity implements InputManager.InputDevi
             row.setFocusableInTouchMode(false);    // so the first click of the pointer already counts
             row.setBackgroundResource(R.drawable.row);
             row.setOnClickListener(click);
-            int[][] states = {{android.R.attr.state_focused}, {}};
-            name.setTextColor(new ColorStateList(states,
-                    new int[] {getColor(R.color.focus_text), getColor(R.color.text)}));
-            value.setTextColor(new ColorStateList(states,
-                    new int[] {getColor(R.color.focus_text), getColor(R.color.dim)}));
-            name.setDuplicateParentStateEnabled(true);
-            value.setDuplicateParentStateEnabled(true);
+            row.setOnFocusChangeListener((v, focused) -> {
+                name.setTextColor(getColor(focused ? R.color.focus_text : R.color.text));
+                value.setTextColor(getColor(focused ? R.color.focus_text : R.color.dim));
+            });
         }
         mList.addView(row);
         return value;

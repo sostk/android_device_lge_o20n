@@ -52,7 +52,7 @@ final class Remote {
 
     private Remote() {}
 
-    private static SharedPreferences saved(Context context) {
+    static SharedPreferences saved(Context context) {
         return context.getSharedPreferences("remote", Context.MODE_PRIVATE);
     }
 

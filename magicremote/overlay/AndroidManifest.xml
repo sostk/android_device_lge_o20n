@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.o20n.magicremote.overlay">
+    <application android:hasCode="false" />
+    <!-- above device/google/atv's TvFrameworkOverlay, which has priority 0 -->
+    <overlay android:targetPackage="android" android:priority="1" android:isStatic="true" />
+</manifest>

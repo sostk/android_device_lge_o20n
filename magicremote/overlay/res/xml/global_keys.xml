@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This replaces the list of device/google/atv, so its lines are here too -->
+<global_keys version="1">
+    <key keyCode="KEYCODE_DVR" component="com.google.android.tv/.receiver.GlobalKeyReceiver" />
+    <key keyCode="KEYCODE_GUIDE" component="com.google.android.tv/.receiver.GlobalKeyReceiver" />
+    <key keyCode="KEYCODE_TV" component="com.google.android.tv/.receiver.GlobalKeyReceiver" />
+    <key keyCode="KEYCODE_TV_INPUT" component="com.google.android.tv/.receiver.GlobalKeyReceiver" />
+    <key keyCode="KEYCODE_PAIRING" component="com.android.tv.settings/.GlobalKeyReceiver" dispatchWhenNonInteractive="true" />
+    <!-- the app buttons, see LG_Magic_Remote.kl -->
+    <key keyCode="KEYCODE_VIDEO_APP_1" component="org.o20n.magicremote/.ButtonReceiver" />
+    <key keyCode="KEYCODE_VIDEO_APP_2" component="org.o20n.magicremote/.ButtonReceiver" />
+    <key keyCode="KEYCODE_VIDEO_APP_3" component="org.o20n.magicremote/.ButtonReceiver" />
+    <key keyCode="KEYCODE_VIDEO_APP_4" component="org.o20n.magicremote/.ButtonReceiver" />
+    <key keyCode="KEYCODE_VIDEO_APP_5" component="org.o20n.magicremote/.ButtonReceiver" />
+</global_keys>
