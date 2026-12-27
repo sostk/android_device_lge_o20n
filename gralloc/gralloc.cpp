@@ -75,7 +75,8 @@ static int allocForScreen(int width, int height, int stride) {
     static const Screen screen = [] {
         Screen s;
         if (!screenbuf_wanted()) return s;
-        const int fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
+        int fd = open("/dev/graphics/fb0", O_RDWR | O_CLOEXEC);  // Android's place for it
+        if (fd < 0) fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
         fb_var_screeninfo var;
         fb_fix_screeninfo fix;
         if (fd < 0 || ioctl(fd, FBIOGET_VSCREENINFO, &var) < 0 || ioctl(fd, FBIOGET_FSCREENINFO, &fix) < 0) {
@@ -90,6 +91,7 @@ static int allocForScreen(int width, int height, int stride) {
         s.fd = fd;
         s.width = var.xres;
         s.height = var.yres;
+        ALOGI("the GPU gets memory of the screen, %dx%d", s.width, s.height);
         return s;
     }();
     if (screen.fd < 0 || width != screen.width || height != screen.height) return -1;

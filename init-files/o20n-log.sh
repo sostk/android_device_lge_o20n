@@ -14,6 +14,13 @@ keep() { fsync $1.new && mv $1.new $1 && fsync $1; }   # the old one stays until
     if [ $((n % 3)) = 0 ]; then gzip -1 < /dev/graphics/fb0 > screen.new 2>> shots.txt; fsync screen.new; mv screen.new screen-$t.gz; fsync screen-$t.gz; cat /proc/lg/fbdev/status > screen-$t.txt 2>/dev/null; fi
     echo "picture $n at $t s, done at $(up) s" >> shots.txt; fsync shots.txt; n=$((n + 1)); sleep 10
   done ) &
+# androidboot.o20n.measure=1: which threads are busy, and the GPU's scheduler with 10 instead of 100 ms from second 48 on
+[ "$(getprop ro.boot.o20n.measure)" = 1 ] && (
+  P=/sys/devices/platform/mali.0/js_scheduling_period; say() { echo "== $(up) s: $*" >> measure.txt; }
+  while [ $(up) -lt 37 ]; do sleep 1; done; say "GPU scheduler $(cat $P)"; top -H -b -n 2 -d 5 -m 14 >> measure.txt 2>&1; fsync measure.txt
+  while [ $(up) -lt 48 ]; do sleep 1; done; echo 10 > $P 2>> measure.txt; say "GPU scheduler $(cat $P)"; log -t o20n "measure: GPU scheduler $(cat $P)"
+  top -H -b -n 2 -d 5 -m 14 >> measure.txt 2>&1; fsync measure.txt
+  while true; do sleep 20; say "cores $(cat /sys/devices/system/cpu/online)"; top -H -b -n 2 -d 5 -m 10 >> measure.txt 2>&1; fsync measure.txt; done ) &
 i=0; while true; do
   dmesg > kernel.txt.new; keep kernel.txt; getprop > settings.txt.new; keep settings.txt
   { up; ps -A -o PID,ETIME,TIME,RSS,NAME; cat /proc/meminfo; } > programs.txt.new; keep programs.txt

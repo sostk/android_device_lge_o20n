@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <chrono>
 #include <vector>
 
 #include "afbc.h"
@@ -45,6 +46,37 @@ struct fb_context_t {
     std::vector<uint32_t> row;
     std::vector<uint32_t> band;  // 16 rows
 };
+
+// androidboot.o20n.measure=1: how many pictures a second, and how long one takes here
+struct Measure {
+    using Clock = std::chrono::steady_clock;
+    const bool on = property_get_bool("ro.boot.o20n.measure", false);
+    Clock::time_point from = Clock::now();
+    int pictures = 0, copied = 0;
+    double all = 0, copy = 0;
+
+    static double ms(Clock::time_point a, Clock::time_point b) {
+        return std::chrono::duration<double, std::milli>(b - a).count();
+    }
+    void add(Clock::time_point begin, Clock::time_point copyEnd, bool wasCopied) {
+        if (!on) return;
+        const auto now = Clock::now();
+        pictures++;
+        all += ms(begin, now);
+        if (wasCopied) {
+            copied++;
+            copy += ms(begin, copyEnd);
+        }
+        const double t = ms(from, now);
+        if (t < 2000) return;
+        ALOGI("measure: %.1f pictures/s, %.1f ms each in here, %d of %d copied, a copy %.1f ms", pictures * 1000 / t,
+              all / pictures, copied, pictures, copied ? copy / copied : 0.0);
+        from = now;
+        pictures = copied = 0;
+        all = copy = 0;
+    }
+};
+static Measure gMeasure;
 
 static int show_back(fb_context_t* ctx) {
     if (ctx->pages < 2) return 0;
@@ -110,12 +142,16 @@ static int fb_post(framebuffer_device_t* dev, buffer_handle_t buffer) {
         return -EINVAL;
     }
 
+    const auto begin = Measure::Clock::now();
     auto* gralloc = reinterpret_cast<const gralloc_module_t*>(dev->common.module);
     if (ctx->direct) {
         const int err = show_direct(ctx, h);
         if (!ctx->told) ALOGI("pictures from the GPU without a copy: %s", err ? strerror(-err) : "yes");
         ctx->told = true;
-        if (!err) return 0;
+        if (!err) {
+            gMeasure.add(begin, begin, false);
+            return 0;
+        }
     }
     void* src = nullptr;
     if (const int err = gralloc->lock(gralloc, buffer, GRALLOC_USAGE_SW_READ_OFTEN, 0, 0, h->width,
@@ -160,7 +196,10 @@ static int fb_post(framebuffer_device_t* dev, buffer_handle_t buffer) {
     }
     gralloc->unlock(gralloc, buffer);
 
-    return show_back(ctx);
+    const auto copyEnd = Measure::Clock::now();
+    const int err = show_back(ctx);
+    gMeasure.add(begin, copyEnd, true);
+    return err;
 }
 
 static int fb_set_swap_interval(framebuffer_device_t*, int interval) {
