@@ -3,8 +3,8 @@ on early-init
     symlink /dev/urandom /dev/hw_random
     # more time before Android thinks that something hangs, for slow starts: androidboot.hw_timeout_multiplier=50 in the emulator
     setprop ro.hw_timeout_multiplier ${ro.boot.hw_timeout_multiplier:-1}
-    # drawn by the processor, unless the command line asks for the Mali driver
-    setprop ro.hardware.vulkan ${ro.boot.hardware.vulkan:-pastel}
+    # drawn by the Mali. androidboot.hardware.vulkan=pastel: by the processor, for the emulator
+    setprop ro.hardware.vulkan ${ro.boot.hardware.vulkan:-o20n}
     # the kernel looks for firmware only in /lib/firmware by itself
     write /sys/module/firmware_class/parameters/path /vendor/firmware
     # the sound driver takes its firmware from there when the first program plays or records sound

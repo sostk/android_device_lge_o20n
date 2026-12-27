@@ -5,7 +5,7 @@ Android TV (LineageOS 22.2, Android 15) for the LG OLED C1 from 2021, LG's platf
 **Early work: it starts on the TV and plays video in tests, but it is not ready for daily use.**
 
 - The TV's bootloader and flash stay untouched. The plan is to start the kernel with kexec from webOS and keep Android on a USB drive.
-- The processor draws everything for now, so expect it to be slow. An open Mali driver (malisx2) is included but not proven on a TV yet, `androidboot.hardware.vulkan=o20n` on the kernel command line switches to it. It needs the r17 Mali driver in the kernel.
+- The Mali draws everything, with the open driver malisx2 and the r17 Mali driver in the kernel: about 60 pictures a second on the TV. `androidboot.hardware.vulkan=pastel` on the kernel command line lets the processor draw instead, the emulator needs that.
 - 22.2 because it is the newest LineageOS that still runs on 4.4 kernels.
 
 | Repo | Folder in the source |
@@ -28,9 +28,9 @@ The GPU (or the processor) draws the whole picture, then `gralloc/framebuffer.cp
 
 | `androidboot.o20n.fb_mode=` | How |
 |---|---|
-| nothing | copied by the processor into Arm's block format, works on the TV |
+| nothing, or `direct` | the Mali draws straight into screen memory, nothing is copied. The kernel needs `FBDEV_IO_SCREENBUF_ALLOC` |
+| `blocks` | copied by the processor into Arm's block format, slower. The normal way with `androidboot.hardware.vulkan=pastel` |
 | `raw` | copied by the processor as plain rows |
-| `direct` | the Mali draws straight into screen memory, nothing is copied. Only together with `androidboot.hardware.vulkan=o20n`, and the kernel needs `FBDEV_IO_SCREENBUF_ALLOC`. Not tried on the TV yet |
 
 ## Video
 

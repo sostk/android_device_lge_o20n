@@ -35,8 +35,8 @@ PRODUCT_DEXPREOPT_SPEED_APPS += \
     TvSettingsTwoPanel \
     TvSystemUI
 
-# Graphics: apps -> ANGLE (OpenGL ES) -> Vulkan. Vulkan is SwiftShader (drawn by the processor) unless the kernel command line
-# has androidboot.hardware.vulkan=o20n, then it is the Mali driver from the vendor tree.
+# Graphics: apps -> ANGLE (OpenGL ES) -> Vulkan. Vulkan is the Mali driver from the vendor tree. With
+# androidboot.hardware.vulkan=pastel on the kernel command line it is SwiftShader (drawn by the processor), for the emulator.
 PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER := true
 PRODUCT_PACKAGES += \
     libEGL_angle \

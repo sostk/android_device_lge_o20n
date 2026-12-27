@@ -1,8 +1,9 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
  *
- * androidboot.o20n.fb_mode=direct: the GPU draws the whole picture into memory that the display can show, so nothing
- * is copied. The kernel driver of the screen gives the memory out (fbdev_kapi.h in our kernel).
+ * The GPU draws the whole picture into memory that the display can show, so nothing is copied. That is the normal way
+ * with the Mali, androidboot.o20n.fb_mode=blocks or raw copies instead. The kernel driver of the screen gives the
+ * memory out (fbdev_kapi.h in our kernel).
  */
 #pragma once
 
@@ -28,5 +29,7 @@ static constexpr int kScreenExtraRows = 8;
 static inline bool screenbuf_wanted() {
     char v[PROPERTY_VALUE_MAX];
     property_get("ro.boot.o20n.fb_mode", v, "");
-    return !strcmp(v, "direct");
+    if (v[0]) return !strcmp(v, "direct");
+    property_get("ro.hardware.vulkan", v, "");
+    return !strcmp(v, "o20n");
 }

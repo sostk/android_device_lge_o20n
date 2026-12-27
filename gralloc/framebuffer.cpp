@@ -3,7 +3,7 @@
  *
  * Shows finished pictures on /dev/fb0. The composer service uses this through its framebuffer adapter.
  * Every picture is copied: into the half of the framebuffer that is not on screen, then the halves are switched.
- * With androidboot.o20n.fb_mode=direct the GPU has drawn into screen memory already, and it is only shown (screenbuf.h).
+ * With the Mali the GPU has drawn into screen memory already, and it is only shown (screenbuf.h).
  */
 #include <cutils/properties.h>
 #include <errno.h>
@@ -241,7 +241,7 @@ int fb_device_open(const hw_module_t* module, hw_device_t** device) {
     ctx->line = ctx->fix.line_length;
     ctx->page = ctx->line * ctx->var.yres;
     char mode[PROPERTY_VALUE_MAX];
-    property_get("ro.boot.o20n.fb_mode", mode, "afbc");
+    property_get("ro.boot.o20n.fb_mode", mode, "blocks");
     const bool tv = !strcmp(ctx->fix.id, "osd0_fb");
     ctx->direct = tv && screenbuf_wanted();
     if (ctx->direct) {
