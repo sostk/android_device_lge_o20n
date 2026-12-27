@@ -9,6 +9,7 @@ cc_binary {
     relative_install_path: "hw",
     init_rc: ["android.hardware.graphics.composer@2.1-service.o20n.rc"],
     srcs: [
+        "BurnInProtection.cpp",
         "hwcomposer.cpp",
         "service.cpp",
         "VideoPlane.cpp",

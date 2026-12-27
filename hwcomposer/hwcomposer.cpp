@@ -22,6 +22,7 @@
 #include <memory>
 
 #include "../gralloc/gralloc_priv.h"
+#include "BurnInProtection.h"
 #include "VideoPlane.h"
 
 using android::HWC2OnFbAdapter;
@@ -168,7 +169,11 @@ private:
 
     static int32_t present(hwc2_device_t* d, hwc2_display_t display, int32_t* fence) {
         Composer& c = of(d);
-        if (!c.mDirect) return c.base<HWC2_PFN_PRESENT_DISPLAY>(HWC2_FUNCTION_PRESENT_DISPLAY)(d, display, fence);
+        if (!c.mDirect) {
+            const int32_t r = c.base<HWC2_PFN_PRESENT_DISPLAY>(HWC2_FUNCTION_PRESENT_DISPLAY)(d, display, fence);
+            if (r == HWC2_ERROR_NONE) c.mProtection.shown();
+            return r;
+        }
         if (c.getState() != State::VALIDATED) return HWC2_ERROR_NOT_VALIDATED;
         *fence = -1;
 
@@ -198,6 +203,7 @@ private:
         }
         c.mDrawnNew = false;
         c.mWasVideo = video;
+        c.mProtection.shown();
         return HWC2_ERROR_NONE;
     }
 
@@ -228,6 +234,7 @@ private:
 
     framebuffer_device_t* const mFb;
     VideoPlane mPlane;
+    BurnInProtection mProtection;
     const bool mDirect;
     hwc2_function_pointer_t (*mBase)(hwc2_device_t*, int32_t);
     std::map<hwc2_layer_t, Layer> mLayers;
