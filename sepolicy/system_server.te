@@ -1,0 +1,4 @@
+# wpa_supplicant without a Wi-Fi HAL: Android itself asks for the name of the interface
+get_prop(system_server, wifi_hal_prop)
+# this kernel has no binderfs, so the watchdog looks here. It works without
+dontaudit system_server debugfs:file r_file_perms;

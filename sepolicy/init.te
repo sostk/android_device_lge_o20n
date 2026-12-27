@@ -1,0 +1,4 @@
+# debug builds keep their logs on the USB drive
+allow init mnt_vendor_file:dir mounton;
+# only makes deleting on flash quicker, USB drives go without
+dontaudit init sysfs:file w_file_perms;

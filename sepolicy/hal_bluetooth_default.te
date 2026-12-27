@@ -1,0 +1,2 @@
+# asks for the kernel's Bluetooth first, which is off here, and takes /dev/stpbt then
+dontaudit hal_bluetooth_default self:socket create;

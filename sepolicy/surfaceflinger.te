@@ -1,0 +1,2 @@
+# the processor draws: SwiftShader makes its programs while it runs
+allow surfaceflinger self:process execmem;

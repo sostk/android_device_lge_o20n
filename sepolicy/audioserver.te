@@ -1,0 +1,2 @@
+# asks for a property of other chips
+dontaudit audioserver vendor_default_prop:file { getattr open read };

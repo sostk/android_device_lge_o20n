@@ -1,0 +1,2 @@
+# the processor draws, see surfaceflinger.te
+allow bootanim self:process execmem;

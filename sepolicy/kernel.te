@@ -1,0 +1,8 @@
+# the kernel's own copy of /dev (devtmpfs), nobody looks at it: ueventd makes the real one
+dontaudit kernel device:dir { add_name remove_name write };
+dontaudit kernel device:{ blk_file chr_file } { create getattr setattr unlink };
+# the test logger from the ramdisk is older than these rules, so it runs as the kernel. It changes to su by itself
+userdebug_or_eng(`
+  allow kernel self:process setcurrent;
+  allow kernel su:process dyntransition;
+')
