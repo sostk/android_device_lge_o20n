@@ -37,6 +37,12 @@ on boot
     setprop sys.usb.configfs 0
     # power only turns Android's screen off: nobody knows yet if the TV wakes up again from the kernel's sleep
     write /sys/power/wake_lock o20n
+    # the settings of the Magic Remote (magicremote/)
+    chown system system /sys/module/hid_lgmagic_remote/parameters/pointer
+    chown system system /sys/module/hid_lgmagic_remote/parameters/pointer_timeout
+    chown system system /sys/module/hid_lgmagic_remote/parameters/sensitivity
+    chown system system /sys/module/hid_lgmagic_remote/parameters/shake_speed
+    chown system system /sys/module/hid_lgmagic_remote/parameters/shake_swings
 
 # adb over the network on debug builds. Android only starts it for a USB cable, which the TV can't have.
 on property:sys.boot_completed=1 && property:ro.debuggable=1

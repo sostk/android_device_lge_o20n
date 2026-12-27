@@ -1,2 +1,3 @@
 genfscon sysfs /class/gpio                                    u:object_r:sysfs_o20n_gpio:s0
 genfscon sysfs /devices/platform/amba/fd420000.gpio/gpio      u:object_r:sysfs_o20n_gpio:s0
+genfscon sysfs /module/hid_lgmagic_remote/parameters          u:object_r:sysfs_magic_remote:s0

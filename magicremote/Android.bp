@@ -1,0 +1,12 @@
+// Settings of LG's Magic Remote (the kernel driver is drivers/hid/hid-lgmagic.c)
+android_app {
+    name: "MagicRemoteSettings",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    sdk_version: "current",
+    certificate: "platform",
+    system_ext_specific: true,
+    dex_preopt: {
+        enabled: true,
+    },
+}

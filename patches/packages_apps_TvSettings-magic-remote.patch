@@ -1,0 +1,111 @@
+diff --git a/Settings/res/xml/main_prefs.xml b/Settings/res/xml/main_prefs.xml
+index a445840..c2b50e6 100644
+--- a/Settings/res/xml/main_prefs.xml
++++ b/Settings/res/xml/main_prefs.xml
+@@ -83,6 +83,13 @@
+                 android:targetClass="com.android.tv.settings.accessories.AddAccessoryActivity"
+                 android:targetPackage="com.android.tv.settings"/>
+         </Preference>
++        <Preference
++            android:icon="@drawable/ic_remotes_and_accessories"
++            android:key="magic_remote"
++            android:title="Magic Remote"
++            custom:isPreferenceVisible="false">
++            <intent android:action="org.o20n.magicremote.SETTINGS" />
++        </Preference>
+         <Preference
+             android:icon="@drawable/ic_remotes_and_accessories"
+             android:key="connected_devices"
+diff --git a/Settings/src/com/android/tv/settings/MainFragment.java b/Settings/src/com/android/tv/settings/MainFragment.java
+index f7bca4e..86af179 100644
+--- a/Settings/src/com/android/tv/settings/MainFragment.java
++++ b/Settings/src/com/android/tv/settings/MainFragment.java
+@@ -44,6 +44,7 @@ import android.content.pm.ProviderInfo;
+ import android.content.pm.ResolveInfo;
+ import android.content.res.Resources;
+ import android.graphics.drawable.Drawable;
++import android.hardware.input.InputManager;
+ import android.icu.text.MessageFormat;
+ import android.net.Uri;
+ import android.os.Bundle;
+@@ -51,6 +52,7 @@ import android.service.settings.suggestions.Suggestion;
+ import android.telephony.CellSignalStrength;
+ import android.text.TextUtils;
+ import android.util.Log;
++import android.view.InputDevice;
+ import android.view.LayoutInflater;
+ import android.view.View;
+ import android.view.ViewGroup;
+@@ -105,6 +107,8 @@ public class MainFragment extends PreferenceControllerFragment implements
+     private static final String KEY_APPLICATIONS = "applications";
+     @VisibleForTesting
+     static final String KEY_ACCESSORIES = "remotes_and_accessories";
++    private static final String KEY_MAGIC_REMOTE = "magic_remote";
++    private static final String MAGIC_REMOTE_NAME = "LG Magic Remote";
+     @VisibleForTesting
+     static final String KEY_CONNECTED_DEVICES = "connected_devices";
+     private static final String KEY_CONNECTED_DEVICES_SLICE = "connected_devices_slice";
+@@ -145,6 +149,22 @@ public class MainFragment extends PreferenceControllerFragment implements
+         }
+     };
+ 
++    private final InputManager.InputDeviceListener mInputDeviceListener =
++            new InputManager.InputDeviceListener() {
++                @Override
++                public void onInputDeviceAdded(int id) {
++                    updateMagicRemotePref();
++                }
++
++                @Override
++                public void onInputDeviceRemoved(int id) {
++                    updateMagicRemotePref();
++                }
++
++                @Override
++                public void onInputDeviceChanged(int id) {}
++            };
++
+     private ConnectivityListenerLite mConnectivityListenerLite;
+ 
+     public static MainFragment newInstance() {
+@@ -455,6 +475,21 @@ public class MainFragment extends PreferenceControllerFragment implements
+         return SecurityFragment.isRestrictedProfileInEffect(getContext());
+     }
+ 
++    /** The settings of LG's Magic Remote are only there while one is connected. */
++    private void updateMagicRemotePref() {
++        Preference preference = findPreference(KEY_MAGIC_REMOTE);
++        if (preference == null) {
++            return;
++        }
++        boolean connected = false;
++        for (int id : InputDevice.getDeviceIds()) {
++            InputDevice device = InputDevice.getDevice(id);
++            connected |= device != null && MAGIC_REMOTE_NAME.equals(device.getName());
++        }
++        preference.setVisible(connected
++                && systemIntentIsHandled(getContext(), preference.getIntent()) != null);
++    }
++
+     @VisibleForTesting
+     void updateAccessoryPref() {
+         SlicePreference connectedDevicesSlicePreference =
+@@ -630,6 +665,9 @@ public class MainFragment extends PreferenceControllerFragment implements
+         btChangeFilter.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
+         btChangeFilter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+         getContext().registerReceiver(mBCMReceiver, btChangeFilter);
++        getContext().getSystemService(InputManager.class)
++                .registerInputDeviceListener(mInputDeviceListener, null);
++        updateMagicRemotePref();
+         if(mConnectivityListenerLite != null) {
+             mConnectivityListenerLite.setListener(this::updateConnectivityType);
+         }
+@@ -650,6 +688,8 @@ public class MainFragment extends PreferenceControllerFragment implements
+     @Override
+     public void onStop() {
+         getContext().unregisterReceiver(mBCMReceiver);
++        getContext().getSystemService(InputManager.class)
++                .unregisterInputDeviceListener(mInputDeviceListener);
+         if(mConnectivityListenerLite != null) {
+             mConnectivityListenerLite.setListener(null);
+         }

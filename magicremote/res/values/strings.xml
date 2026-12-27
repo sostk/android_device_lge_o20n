@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title">Magic Remote</string>
+    <string name="hint">Shake the remote from side to side to see the pointer. Changes work right away.</string>
+    <string name="pointer">Pointer</string>
+    <string name="speed">Pointer speed</string>
+    <string name="shake">Shake to show it</string>
+    <string name="hide">Hide it after</string>
+    <string name="reset">Back to the usual settings</string>
+    <string name="model">Model</string>
+    <string name="battery">Batteries</string>
+    <string name="firmware">Firmware</string>
+    <string name="good">Good</string>
+    <string name="low">Low, change them soon</string>
+    <string name="none">No Magic Remote is connected</string>
+    <string name="failed">The remote\'s driver did not take this setting</string>
+    <string-array name="pointer_names"><item>Off</item><item>On</item></string-array>
+    <string-array name="speed_names"><item>Very slow</item><item>Slow</item><item>Normal</item><item>Fast</item><item>Very fast</item></string-array>
+    <string-array name="shake_names"><item>Gently</item><item>Normal</item><item>Hard</item></string-array>
+    <string-array name="hide_names"><item>5 seconds</item><item>10 seconds</item><item>30 seconds</item><item>1 minute</item></string-array>
+</resources>

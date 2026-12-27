@@ -1,0 +1,3 @@
+# the settings of the Magic Remote (magicremote/)
+r_dir_file(system_app, sysfs_magic_remote)
+allow system_app sysfs_magic_remote:file w_file_perms;
