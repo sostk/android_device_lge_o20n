@@ -20,7 +20,7 @@
     <string name="reset">Reset this picture mode</string>
 
     <string name="sound">Sound</string>
-    <string name="sound_hint">For the TV\'s speakers and a soundbar on HDMI. Every mode keeps its own bass to treble. Night mode makes quiet parts louder and loud parts quieter. After a change of Dolby, unplug the HDMI device once.</string>
+    <string name="sound_hint">Every mode keeps its own bass to treble, every kind of output its own delay. Night mode makes quiet parts louder and loud parts quieter. Bluetooth gets the sound unchanged.</string>
     <string name="sound_mode">Sound mode</string>
     <string-array name="sound_modes"><item>Standard</item><item>Cinema</item><item>Music</item><item>Clear voice</item><item>My own</item></string-array>
     <string name="bass">Bass (100 Hz)</string>
@@ -37,7 +37,32 @@
     <string name="on">On</string>
     <string name="delay">Sound later than the picture</string>
     <string name="ms">%1$d ms</string>
-    <string name="optical">Optical output, not speakers</string>
-    <string name="hdmi_dolby">Dolby from HDMI devices</string>
+    <string name="digital_sound">Digital Sound Output</string>
+    <string-array name="digital_sound"><item>Auto</item><item>PCM</item><item>Pass Through</item></string-array>
+    <string name="earc">eARC Support</string>
+    <string name="hdmi_format">HDMI Input Audio Format</string>
+    <string name="hdmi_format_hint">Bitstream lets the device send Dolby. Unplug it once after a change.</string>
+    <string name="hdmi1">HDMI 1</string>
+    <string name="hdmi2">HDMI 2</string>
+    <string name="hdmi3">HDMI 3</string>
+    <string name="hdmi4">HDMI 4</string>
+    <string name="bitstream">Bitstream</string>
+    <string name="pcm">PCM</string>
+    <string name="sound_out">Sound Out</string>
+    <string name="sound_out_hint">If the chosen device is not connected, the TV\'s speakers play.</string>
+    <string name="wireless">Use Wireless Speaker</string>
+    <string name="wired">Use Wired Speaker</string>
+    <string name="multiple">Use Multiple Speakers</string>
+    <string name="out_tv">TV Speaker</string>
+    <string name="out_bluetooth">Bluetooth Device</string>
+    <string name="out_optical">Optical Out Device</string>
+    <string name="out_arc">HDMI(ARC) Device</string>
+    <string name="out_headphones">Wired Headphones / Audio Out</string>
+    <string name="out_bluetooth_tv">Bluetooth Device + TV Speaker</string>
+    <string name="out_optical_tv">Optical Out Device + TV Speaker</string>
+    <string name="out_headphones_tv">Wired Headphones + TV Speaker</string>
+    <string name="headphones_volume">Headphones Volume</string>
+    <string name="db">%1$d dB</string>
+    <string name="not_connected">Not connected</string>
     <string name="reset_sound">Reset the sound settings</string>
 </resources>

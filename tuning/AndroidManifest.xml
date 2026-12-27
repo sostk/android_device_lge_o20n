@@ -6,9 +6,15 @@
     <uses-sdk android:minSdkVersion="35" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- the sound output -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_ROUTING" />
+    <uses-permission android:name="android.permission.HDMI_CEC" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application
+        android:name=".App"
+        android:persistent="true"
         android:label="@string/app"
         android:icon="@drawable/picture"
         android:allowBackup="false"
@@ -31,6 +37,10 @@
             </intent-filter>
         </activity>
         <activity android:name=".PanelActivity" android:label="@string/panel" android:exported="false"
+            android:launchMode="singleTop" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|navigation" />
+        <activity android:name=".OutputActivity" android:label="@string/sound_out" android:exported="false"
+            android:launchMode="singleTop" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|navigation" />
+        <activity android:name=".FormatActivity" android:label="@string/hdmi_format" android:exported="false"
             android:launchMode="singleTop" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|navigation" />
         <receiver android:name=".ButtonReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">

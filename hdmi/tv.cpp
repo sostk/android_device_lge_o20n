@@ -115,9 +115,9 @@ bool Tv::startCec() {
 
 bool Tv::writeEdids() {
     bool ok = true;
-    mDolby = mDolbyWanted && mDolbyWanted();
+    mDolby = mDolbyWanted ? mDolbyWanted() : 0;
     for (int port = 1; port <= kPorts; port++) {
-        auto data = makeEdid(port, mDolby);
+        auto data = makeEdid(port, mDolby >> (port - 1) & 1);
         struct v4l2_ext_hdmi_edid edid = {};
         edid.port = port;
         edid.size = V4L2_EXT_HDMI_EDID_SIZE_256;
@@ -278,7 +278,7 @@ void Tv::onHotplug(std::function<void(int, bool)> f) {
     mHotplug = std::move(f);
     mSeen = {};
 }
-void Tv::dolby(std::function<bool()> wanted) { mDolbyWanted = std::move(wanted); }
+void Tv::dolby(std::function<int()> wanted) { mDolbyWanted = std::move(wanted); }
 void Tv::onCable(std::function<void(int, bool)> f) {
     std::lock_guard<std::mutex> l(mLock);
     mCable = std::move(f);

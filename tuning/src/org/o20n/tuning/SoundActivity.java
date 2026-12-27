@@ -1,5 +1,6 @@
 package org.o20n.tuning;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.widget.TextView;
 
@@ -8,8 +9,9 @@ import java.util.EnumMap;
 public class SoundActivity extends RowsActivity {
     private final EnumMap<Sound.Value, TextView> mValues = new EnumMap<>(Sound.Value.class);
     private TextView mMode;
-    private TextView mDolby;
-    private TextView mOptical;
+    private TextView mOutput;
+    private TextView mDigital;
+    private TextView mEarc;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -19,25 +21,27 @@ public class SoundActivity extends RowsActivity {
     @Override
     void addRows() {
         mMode = row(R.string.sound_mode, this::stepMode, () -> stepMode(1));
+        mOutput = row(R.string.sound_out, null, () -> startActivity(new Intent(this, OutputActivity.class)));
         for (Sound.Value v : Sound.Value.values()) {
             mValues.put(v, row(v.title, by -> step(v, by),
                     v == Sound.Value.NIGHT ? () -> step(v, Sound.get(this, v) == 0 ? 1 : -1) : null));
         }
-        mOptical = row(R.string.optical, by -> optical(by > 0), () -> optical(!Sound.optical(this)));
-        mDolby = row(R.string.hdmi_dolby, by -> dolby(by > 0), () -> dolby(!Sound.hdmiDolby(this)));
+        mDigital = row(R.string.digital_sound, this::stepDigital, () -> stepDigital(1));
+        mEarc = row(R.string.earc, by -> earc(by > 0), () -> earc(!Outputs.earc(this)));
+        row(R.string.hdmi_format, null, () -> startActivity(new Intent(this, FormatActivity.class)));
         row(R.string.reset_sound, null, () -> {
             Sound.reset(this);
             show();
         });
     }
 
-    private void optical(boolean on) {
-        Sound.setOptical(this, on);
+    private void stepDigital(int by) {
+        Outputs.setDigital(this, (Outputs.digital(this) + by + 3) % 3);
         show();
     }
 
-    private void dolby(boolean on) {
-        Sound.setHdmiDolby(this, on);
+    private void earc(boolean on) {
+        Outputs.setEarc(this, on);
         show();
     }
 
@@ -58,8 +62,9 @@ public class SoundActivity extends RowsActivity {
     @Override
     void show() {
         mMode.setText(arrows(getResources().getStringArray(R.array.sound_modes)[Sound.mode(this).ordinal()]));
-        mOptical.setText(arrows(getString(Sound.optical(this) ? R.string.on : R.string.off)));
-        mDolby.setText(arrows(getString(Sound.hdmiDolby(this) ? R.string.on : R.string.off)));
+        mOutput.setText(Outputs.get(this).title);
+        mDigital.setText(arrows(getResources().getStringArray(R.array.digital_sound)[Outputs.digital(this)]));
+        mEarc.setText(arrows(getString(Outputs.earc(this) ? R.string.on : R.string.off)));
         mValues.forEach((v, view) -> view.setText(arrows(shown(v, Sound.get(this, v)))));
     }
 

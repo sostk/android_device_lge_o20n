@@ -116,6 +116,12 @@ abstract class RowsActivity extends Activity {
         return value;
     }
 
+    void heading(int title) {
+        TextView view = text(title, 13, R.color.dim);
+        view.setPadding(dp(20), dp(10), dp(20), dp(2));
+        mList.addView(view);
+    }
+
     private TextView text(int text, int size, int color) {
         TextView view = new TextView(this);
         if (text != 0) view.setText(text);

@@ -12,8 +12,6 @@ import java.util.StringJoiner;
  */
 final class Sound {
     private static final String KEY_MODE = "mode";
-    private static final String KEY_OPTICAL = "optical";
-    private static final String KEY_HDMI_DOLBY = "hdmi_dolby";
 
     enum Value {
         BASS(R.string.bass, -10, 10, 1, true),
@@ -63,7 +61,21 @@ final class Sound {
     }
 
     private static String key(Context context, Value value) {
+        if (value == Value.DELAY) return delayKey(Outputs.get(context));
         return value.ofMode ? mode(context).name() + "." + value.name() : value.name();
+    }
+
+    /** Like webOS: one delay for the TV's own sound, one for soundbars and amplifiers, one for the TV beside Bluetooth. */
+    private static String delayKey(Outputs.Output output) {
+        switch (output) {
+            case OPTICAL_OUT:
+            case ARC:
+                return "DELAY.DIGITAL";
+            case BLUETOOTH_TV:
+                return "DELAY.BLUETOOTH";
+            default:
+                return "DELAY";
+        }
     }
 
     static Mode mode(Context context) {
@@ -94,27 +106,7 @@ final class Sound {
         send(context);
     }
 
-    /** The optical output instead of the speakers. A soundbar on HDMI goes before both. */
-    static boolean optical(Context context) {
-        return saved(context).getBoolean(KEY_OPTICAL, false);
-    }
-
-    static void setOptical(Context context, boolean on) {
-        saved(context).edit().putBoolean(KEY_OPTICAL, on).apply();
-        context.getSystemService(AudioManager.class).setParameters("o20n_optical=" + (on ? 1 : 0));
-    }
-
-    /** May HDMI devices send Dolby? Not one of the values: it belongs to the inputs, hdmi/ tells the devices. */
-    static boolean hdmiDolby(Context context) {
-        return saved(context).getBoolean(KEY_HDMI_DOLBY, false);
-    }
-
-    static void setHdmiDolby(Context context, boolean on) {
-        saved(context).edit().putBoolean(KEY_HDMI_DOLBY, on).apply();
-        context.getSystemService(AudioManager.class).setParameters("o20n_hdmi_dolby=" + (on ? 1 : 0));
-    }
-
-    private static void send(Context context) {
+    static void send(Context context) {
         StringJoiner all = new StringJoiner(",", "o20n_tone=", "");
         for (Value v : Value.values()) all.add(Integer.toString(get(context, v)));
         context.getSystemService(AudioManager.class).setParameters(all.toString());

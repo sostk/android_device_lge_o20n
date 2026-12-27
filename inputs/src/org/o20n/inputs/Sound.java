@@ -11,6 +11,8 @@ import android.media.AudioTrack;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.util.Objects;
+
 /**
  * The sound of an HDMI input. LG's sound chip takes it from the plug, audio/audio_hw.c only connects it. That works while the chip
  * plays something for Android, so there is silence from here. Android's volume doesn't reach that sound: it is sent along.
@@ -26,6 +28,7 @@ final class Sound {
     private final Runnable mLook = new Runnable() {
         @Override
         public void run() {
+            keepOnChip();
             send();
             mHandler.postDelayed(this, LOOK_MS);
         }
@@ -83,6 +86,22 @@ final class Sound {
             }
         }
         return best;
+    }
+
+    /** Only the chip itself can play the input: with Bluetooth chosen it stays on the soundbar or the TV. */
+    private void keepOnChip() {
+        AudioDeviceInfo speaker = null, soundbar = null;
+        boolean bluetooth = false;
+        for (AudioDeviceInfo device : mManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            switch (device.getType()) {
+                case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> speaker = device;
+                case AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC -> soundbar = device;
+                case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER -> bluetooth = true;
+                default -> { }
+            }
+        }
+        AudioDeviceInfo wanted = !bluetooth ? null : soundbar != null ? soundbar : speaker;
+        if (!Objects.equals(wanted, mSilence.getPreferredDevice())) mSilence.setPreferredDevice(wanted);
     }
 
     /** o20n_input: port (0 is off), volume in hundredths of a dB below full, or -1 for silence, and soundbar(). */
