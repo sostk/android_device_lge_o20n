@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Runs as the system user: only that one may write the driver's settings (sepolicy/system_app.te) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.o20n.tuning"
+    android:sharedUserId="android.uid.system">
+    <uses-sdk android:minSdkVersion="35" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <application
+        android:label="@string/app"
+        android:icon="@drawable/picture"
+        android:allowBackup="false"
+        android:directBootAware="true"
+        android:defaultToDeviceProtectedStorage="true"
+        android:theme="@style/Screen">
+        <!-- in Android's settings under Display and sound (patches/packages_apps_TvSettings-picture-sound.patch) -->
+        <activity android:name=".PictureActivity" android:label="@string/picture" android:exported="true" android:launchMode="singleTop" android:excludeFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|navigation">
+            <intent-filter>
+                <action android:name="org.o20n.tuning.PICTURE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".SoundActivity" android:label="@string/sound" android:exported="true" android:launchMode="singleTop" android:excludeFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|navigation">
+            <intent-filter>
+                <action android:name="org.o20n.tuning.SOUND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".PanelActivity" android:label="@string/panel" android:exported="false"
+            android:launchMode="singleTop" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|navigation" />
+        <receiver android:name=".ButtonReceiver" android:exported="false" />
+        <receiver android:name=".BootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

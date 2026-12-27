@@ -26,6 +26,8 @@
 #include <system/audio.h>
 #include <tinyalsa/asoundlib.h>
 
+#include "tone.h"
+
 #define CARD 0
 #define DEVICE 6
 #define RATE 48000
@@ -38,6 +40,8 @@
 #define ARC 0x20 /* eARC too, "Sndout EARC OnOff" chooses */
 #define FROM_PCM 0x10 /* the port is then the number of the ALSA device */
 #define GAIN_0DB 0x800000
+#define TONE_KEY "o20n_tone" /* AudioManager.setParameters() from tuning/ */
+#define TONE_PROPERTY "persist.vendor.o20n.tone"
 
 struct o20n_audio {
     struct audio_hw_device device;
@@ -45,6 +49,8 @@ struct o20n_audio {
     audio_devices_t wanted;
     audio_devices_t connected; /* AUDIO_DEVICE_NONE until the first sound */
     struct o20n_out* out;
+    pthread_mutex_t tone_lock; /* not the big one: a write holds that until there is room */
+    struct tone_settings tone;
 };
 
 struct o20n_out {
@@ -53,6 +59,8 @@ struct o20n_out {
     struct pcm* pcm; /* NULL in standby */
     int64_t retry_at;
     uint64_t written; /* frames, survives standby */
+    struct tone tone;
+    int16_t toned[PERIOD * 2];
 };
 
 static int64_t now_ns(void) {
@@ -142,6 +150,7 @@ static int out_start(struct o20n_out* out) {
     int ret;
 
     if (now_ns() < out->retry_at) return -EAGAIN;
+    tone_clear(&out->tone);
     out->pcm = pcm_open(CARD, DEVICE, PCM_OUT | PCM_MONOTONIC, &config);
     if (!out->pcm || !pcm_is_ready(out->pcm)) {
         ALOGE("can't open the sound device: %s", out->pcm ? pcm_get_error(out->pcm) : "no memory");
@@ -156,6 +165,24 @@ static int out_start(struct o20n_out* out) {
     return ret;
 }
 
+/* The sound settings, then to the chip */
+static int out_play(struct o20n_out* out, const int16_t* sound, size_t frames) {
+    struct tone_settings wanted;
+
+    pthread_mutex_lock(&out->dev->tone_lock);
+    wanted = out->dev->tone;
+    pthread_mutex_unlock(&out->dev->tone_lock);
+    if (memcmp(&wanted, &out->tone.now, sizeof(wanted))) tone_set(&out->tone, &wanted);
+    while (frames) {
+        size_t n = frames < PERIOD ? frames : PERIOD;
+        tone_run(&out->tone, sound, out->toned, n);
+        if (pcm_write(out->pcm, out->toned, n * 4)) return -EIO;
+        sound += n * 2;
+        frames -= n;
+    }
+    return 0;
+}
+
 static ssize_t out_write(struct audio_stream_out* stream, const void* buffer, size_t bytes) {
     struct o20n_out* out = (struct o20n_out*)stream;
     size_t frames = bytes / audio_stream_out_frame_size(stream);
@@ -163,7 +190,7 @@ static ssize_t out_write(struct audio_stream_out* stream, const void* buffer, si
 
     pthread_mutex_lock(&out->dev->lock);
     if (!out->pcm) ret = out_start(out);
-    if (!ret && pcm_write(out->pcm, buffer, bytes)) {
+    if (!ret && out_play(out, buffer, frames)) {
         ALOGE("write: %s", pcm_get_error(out->pcm));
         out_stop(out);
         ret = -EIO;
@@ -319,7 +346,28 @@ static int adev_get_master_mute(struct audio_hw_device* device, bool* muted) { r
 static int adev_set_mode(struct audio_hw_device* device, audio_mode_t mode) { return 0; }
 static int adev_set_mic_mute(struct audio_hw_device* device, bool state) { return -ENOSYS; }
 static int adev_get_mic_mute(const struct audio_hw_device* device, bool* state) { return -ENOSYS; }
-static int adev_set_parameters(struct audio_hw_device* device, const char* kvpairs) { return 0; }
+static int adev_set_parameters(struct audio_hw_device* device, const char* kvpairs) {
+    struct o20n_audio* dev = (struct o20n_audio*)device;
+    struct str_parms* parms = str_parms_create_str(kvpairs);
+    struct tone_settings tone;
+    char text[PROPERTY_VALUE_MAX];
+    int ret = 0;
+
+    if (!parms) return -ENOMEM;
+    if (str_parms_get_str(parms, TONE_KEY, text, sizeof(text)) >= 0) {
+        if (tone_parse(text, &tone)) {
+            pthread_mutex_lock(&dev->tone_lock);
+            dev->tone = tone;
+            pthread_mutex_unlock(&dev->tone_lock);
+            property_set(TONE_PROPERTY, text); /* for the next start */
+        } else {
+            ALOGE("wrong sound settings \"%s\"", text);
+            ret = -EINVAL;
+        }
+    }
+    str_parms_destroy(parms);
+    return ret;
+}
 static char* adev_get_parameters(const struct audio_hw_device* device, const char* keys) { return strdup(""); }
 static int adev_dump(const audio_hw_device_t* device, int fd) { return 0; }
 
@@ -335,17 +383,21 @@ static void adev_close_input_stream(struct audio_hw_device* device, struct audio
 
 static int adev_close(hw_device_t* device) {
     pthread_mutex_destroy(&((struct o20n_audio*)device)->lock);
+    pthread_mutex_destroy(&((struct o20n_audio*)device)->tone_lock);
     free(device);
     return 0;
 }
 
 static int adev_open(const hw_module_t* module, const char* name, hw_device_t** device) {
     struct o20n_audio* dev;
+    char tone[PROPERTY_VALUE_MAX];
 
     if (strcmp(name, AUDIO_HARDWARE_INTERFACE)) return -EINVAL;
     dev = calloc(1, sizeof(*dev));
     if (!dev) return -ENOMEM;
     pthread_mutex_init(&dev->lock, NULL);
+    pthread_mutex_init(&dev->tone_lock, NULL);
+    if (property_get(TONE_PROPERTY, tone, "") > 0) tone_parse(tone, &dev->tone);
     dev->device.common.tag = HARDWARE_DEVICE_TAG;
     dev->device.common.version = AUDIO_DEVICE_API_VERSION_2_0;
     dev->device.common.module = (struct hw_module_t*)module;

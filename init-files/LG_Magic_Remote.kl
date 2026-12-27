@@ -18,7 +18,8 @@ key 108   DPAD_DOWN
 key 28    DPAD_CENTER
 key 158   BACK
 key 172   HOME
-key 141   SETTINGS
+# the gear: Android keeps SETTINGS for itself, this one goes to tuning/ (magicremote/overlay)
+key 141   FEATURED_APP_1
 # "..." or 123
 key 438   MENU
 key 227   TV_INPUT

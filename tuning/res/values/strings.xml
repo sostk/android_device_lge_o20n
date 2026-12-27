@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Picture and sound</string>
+    <string name="failed">The TV\'s picture driver did not take this setting</string>
+
+    <string name="panel">TV settings</string>
+    <string name="panel_hint">Hold the settings button to open all settings.</string>
+    <string name="all_settings">All settings</string>
+
+    <string name="picture">Picture</string>
+    <string name="picture_hint">For videos. Menus keep their colours. Left and right change a value, every mode keeps its own.</string>
+    <string name="picture_mode">Picture mode</string>
+    <string-array name="picture_modes"><item>Standard</item><item>Vivid</item><item>Cinema</item><item>My own</item></string-array>
+    <string name="contrast">Contrast</string>
+    <string name="brightness">Brightness</string>
+    <string name="colour">Colour</string>
+    <string name="tint">Tint</string>
+    <string name="red">Red %1$d</string>
+    <string name="green">Green %1$d</string>
+    <string name="reset">Reset this picture mode</string>
+
+    <string name="sound">Sound</string>
+    <string name="sound_hint">For the TV\'s speakers and a soundbar on HDMI. Every mode keeps its own bass to treble. Night mode makes quiet parts louder and loud parts quieter.</string>
+    <string name="sound_mode">Sound mode</string>
+    <string-array name="sound_modes"><item>Standard</item><item>Cinema</item><item>Music</item><item>Clear voice</item><item>My own</item></string-array>
+    <string name="bass">Bass (100 Hz)</string>
+    <string name="low">Low (300 Hz)</string>
+    <string name="middle">Middle (1 kHz)</string>
+    <string name="high">High (3 kHz)</string>
+    <string name="treble">Treble (10 kHz)</string>
+    <string name="balance">Balance</string>
+    <string name="centre">Centre</string>
+    <string name="left">Left %1$d</string>
+    <string name="right">Right %1$d</string>
+    <string name="night">Night mode</string>
+    <string name="off">Off</string>
+    <string name="on">On</string>
+    <string name="delay">Sound later than the picture</string>
+    <string name="ms">%1$d ms</string>
+    <string name="reset_sound">Reset the sound settings</string>
+</resources>

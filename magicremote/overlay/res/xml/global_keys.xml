@@ -12,4 +12,6 @@
     <key keyCode="KEYCODE_VIDEO_APP_3" component="org.o20n.magicremote/.ButtonReceiver" />
     <key keyCode="KEYCODE_VIDEO_APP_4" component="org.o20n.magicremote/.ButtonReceiver" />
     <key keyCode="KEYCODE_VIDEO_APP_5" component="org.o20n.magicremote/.ButtonReceiver" />
+    <!-- the settings button of both remotes -->
+    <key keyCode="KEYCODE_FEATURED_APP_1" component="org.o20n.tuning/.ButtonReceiver" />
 </global_keys>

@@ -1,0 +1,28 @@
+diff --git a/Settings/res/xml/display_sound.xml b/Settings/res/xml/display_sound.xml
+index 84aecc1..253e9c8 100644
+--- a/Settings/res/xml/display_sound.xml
++++ b/Settings/res/xml/display_sound.xml
+@@ -28,6 +28,11 @@
+     <PreferenceCategory
+         android:key="display_category"
+         android:title="@string/display_category_title" />
++    <Preference
++        android:key="o20n_picture"
++        android:title="Picture">
++        <intent android:action="org.o20n.tuning.PICTURE" />
++    </Preference>
+     <Preference
+         android:fragment="com.android.tv.settings.device.displaysound.ResolutionSelectionFragment"
+         android:key="resolution_selection"
+@@ -52,6 +57,11 @@
+     <PreferenceCategory
+         android:key="sound_category"
+         android:title="@string/device_sound" />
++    <Preference
++        android:key="o20n_sound"
++        android:title="Sound modes and equaliser">
++        <intent android:action="org.o20n.tuning.SOUND" />
++    </Preference>
+     <SwitchPreference
+         android:key="sound_effects"
+         android:persistent="true"

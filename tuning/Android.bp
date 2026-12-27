@@ -1,0 +1,12 @@
+// Picture settings of the video (the kernel's part is kdriver/core/pe/pe_settings.c) and sound settings (audio/tone.h)
+android_app {
+    name: "PictureSoundSettings",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    sdk_version: "current",
+    certificate: "platform",
+    system_ext_specific: true,
+    dex_preopt: {
+        enabled: true,
+    },
+}

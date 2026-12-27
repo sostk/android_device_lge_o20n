@@ -57,8 +57,16 @@ Changes to Android itself are in `patches/`, the name starts with the folder the
     cd frameworks/base && git apply ../../device/lge/o20n/patches/frameworks_base-first-click-counts.patch
     cd frameworks/native && git apply ../../device/lge/o20n/patches/frameworks_native-pointer-follows-hand.patch
     cd packages/apps/TvSettings && git apply ../../../device/lge/o20n/patches/packages_apps_TvSettings-magic-remote.patch
+    cd packages/apps/TvSettings && git apply ../../../device/lge/o20n/patches/packages_apps_TvSettings-picture-sound.patch
 
 `no-dropbox-loop` and `bootanimation-in-time` make the start shorter: no endless error loop before the error log service runs, and the boot animation leaves pictures out when it is late. The home screen waits for its end.
+
+## Picture and sound
+
+The settings button of the remote opens a panel with picture and sound settings (`tuning/`), held down it opens Android's
+settings. They are also in Android's settings under Display & Sound. Picture: modes, contrast, brightness, colour and tint of
+videos, set in LG's picture driver by the kernel (`kdriver/core/pe/pe_settings.c`). Sound: modes, five bands, balance, night
+mode and a delay, calculated in `audio/tone.h` for the speakers and ARC/eARC.
 
 ## Magic Remote
 

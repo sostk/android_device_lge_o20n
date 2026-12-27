@@ -76,6 +76,9 @@ PRODUCT_PACKAGES += android.hardware.tv.hdmi-service.o20n
 
 # settings of the Magic Remote, in Android's settings while one is connected
 PRODUCT_PACKAGES += MagicRemoteSettings MagicRemoteOverlay
+
+# picture and sound modes and values, in the settings under Display and sound
+PRODUCT_PACKAGES += PictureSoundSettings
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.hdmi.cec.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.hdmi.cec.xml
 

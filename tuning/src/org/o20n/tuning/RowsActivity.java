@@ -1,0 +1,130 @@
+package org.o20n.tuning;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.IntConsumer;
+
+/** A page with one row for each setting, on the right side so the video stays visible. */
+abstract class RowsActivity extends Activity {
+    private static final Set<RowsActivity> sOpen = new HashSet<>();
+    private LinearLayout mList;
+
+    /** False if no page was in front. All on the main thread. */
+    static boolean closeAll() {
+        boolean inFront = false;
+        for (RowsActivity page : sOpen) {
+            inFront |= page.mInFront;
+            page.finish();
+        }
+        return inFront;
+    }
+
+    private boolean mInFront;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        mInFront = true;
+        show();    // another page could have changed something
+    }
+
+    @Override
+    protected void onPause() {
+        mInFront = false;
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        sOpen.remove(this);
+        super.onDestroy();
+    }
+
+    abstract void addRows();
+
+    abstract void show();
+
+    void start(Bundle state, int title, int hint) {
+        super.onCreate(state);
+        sOpen.add(this);
+        mList = new LinearLayout(this);
+        mList.setOrientation(LinearLayout.VERTICAL);
+        mList.setPadding(dp(16), dp(28), dp(16), dp(20));
+        TextView top = text(title, 28, R.color.text);
+        top.setPadding(dp(20), 0, 0, dp(6));
+        mList.addView(top);
+        TextView below = text(hint, 14, R.color.dim);
+        below.setPadding(dp(20), 0, 0, dp(14));
+        mList.addView(below);
+        addRows();
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(mList);
+        scroll.setBackgroundResource(R.color.back);
+        FrameLayout page = new FrameLayout(this);
+        page.setOnClickListener(v -> finish());    // the pointer beside the panel
+        page.setFocusable(false);
+        page.addView(scroll, new FrameLayout.LayoutParams(dp(400), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END));
+        setContentView(page);
+        mList.getChildAt(2).requestFocus();
+    }
+
+    void check(boolean ok) {
+        if (!ok) Toast.makeText(this, R.string.failed, Toast.LENGTH_SHORT).show();
+        show();
+    }
+
+    static String arrows(String text) {
+        return "\u2039  " + text + "  \u203a";
+    }
+
+    /** Adds a row and returns the text on its right side. side: -1 for left, 1 for right, held down it goes on. */
+    TextView row(int title, IntConsumer side, Runnable click) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(20), dp(7), dp(20), dp(7));
+        TextView name = text(title, 16, R.color.text);
+        row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView value = text(0, 15, R.color.dim);
+        row.addView(value);
+        row.setFocusable(true);
+        row.setFocusableInTouchMode(false);    // so the first click of the pointer already counts
+        row.setBackgroundResource(R.drawable.row);
+        if (click != null) row.setOnClickListener(v -> click.run());
+        if (side != null) {
+            row.setOnKeyListener((v, code, event) -> {
+                if (code != KeyEvent.KEYCODE_DPAD_LEFT && code != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+                if (event.getAction() == KeyEvent.ACTION_DOWN) side.accept(code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
+                return true;
+            });
+        }
+        row.setOnFocusChangeListener((v, focused) -> {
+            name.setTextColor(getColor(focused ? R.color.focus_text : R.color.text));
+            value.setTextColor(getColor(focused ? R.color.focus_text : R.color.dim));
+        });
+        mList.addView(row);
+        return value;
+    }
+
+    private TextView text(int text, int size, int color) {
+        TextView view = new TextView(this);
+        if (text != 0) view.setText(text);
+        view.setTextSize(size);
+        view.setTextColor(getColor(color));
+        return view;
+    }
+
+    private int dp(int n) {
+        return Math.round(n * getResources().getDisplayMetrics().density);
+    }
+}
