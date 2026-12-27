@@ -16,38 +16,48 @@ final class Picture {
     private static final String KEY_MODE = "mode";
     static final int MIDDLE = 50;
 
-    /** 0 to 100 on the screen, 50 changes nothing. The chip's numbers are from LG's driver. */
+    /**
+     * 0 to 100 on the screen, with webOS's meaning: these pairs (screen, chip) are what webOS sends to the chip on a C1, between
+     * them it is a straight line. The ends weren't measured. Contrast 512, brightness 512, colour 128 and tint 128 change nothing.
+     */
     enum Value {
-        CONTRAST(R.string.contrast, "contrast", 512, 1023, 6.0),
-        BRIGHTNESS(R.string.brightness, "brightness", 512, 1023, 2.0),
-        COLOUR(R.string.colour, "saturation", 128, 255, 2.56),
-        TINT(R.string.tint, "hue", 128, 255, 0.8);
+        CONTRAST(R.string.contrast, "contrast", 512, 0, 227, 85, 471, 95, 500, 100, 514),
+        BRIGHTNESS(R.string.brightness, "brightness", 512, 0, 412, 50, 512, 100, 612),
+        COLOUR(R.string.colour, "saturation", 128, 0, 0, 50, 128, 55, 131, 60, 134, 70, 153, 80, 166, 100, 192),
+        TINT(R.string.tint, "hue", 128, 0, 88, 50, 128, 100, 168);
 
         final int title;
         final String file;
         final int neutral;
-        final int max;
-        final double step;
+        private final int[] curve;
 
-        Value(int title, String file, int neutral, int max, double step) {
+        Value(int title, String file, int neutral, int... curve) {
             this.title = title;
             this.file = file;
             this.neutral = neutral;
-            this.max = max;
-            this.step = step;
+            this.curve = curve;
         }
 
         int forChip(int shown) {
-            return Math.max(0, Math.min(max, (int) Math.round(neutral + (shown - MIDDLE) * step)));
+            int i = 2;
+            while (i < curve.length - 2 && curve[i] < shown) i += 2;
+            double part = (double) (shown - curve[i - 2]) / (curve[i] - curve[i - 2]);
+            return (int) Math.round(curve[i - 1] + part * (curve[i + 1] - curve[i - 1]));
         }
     }
 
-    /** In the order of R.array.picture_modes. */
+    /**
+     * In the order of R.array.picture_modes, with webOS's values. Its Filmmaker and Expert (dark) are the same as Cinema here,
+     * they only differ in things Android can't set yet.
+     */
     enum Mode {
-        STANDARD(50, 50, 50, 50),
-        VIVID(60, 50, 62, 50),
-        CINEMA(47, 50, 48, 50),
-        OWN(50, 50, 50, 50);
+        STANDARD(95, 50, 55, 50),
+        VIVID(100, 50, 70, 50),
+        CINEMA(85, 50, 50, 50),
+        SPORTS(100, 50, 80, 50),
+        GAME(85, 50, 55, 50),
+        EXPERT(100, 50, 50, 50),
+        OWN(95, 50, 55, 50);
 
         final int[] usual;
 
@@ -99,9 +109,9 @@ final class Picture {
         return writeAll(context);
     }
 
-    /** After a start of the TV. If nobody has changed anything, the chip keeps its own values. */
+    /** After a start of the TV. */
     static void restore(Context context) {
-        if (!saved(context).getAll().isEmpty()) writeAll(context);
+        writeAll(context);
     }
 
     private static boolean writeAll(Context context) {
@@ -112,7 +122,7 @@ final class Picture {
 
     private static boolean write(Context context, Value value) {
         int number = value.forChip(get(context, value));
-        // like webOS: below the middle the contrast takes the colour down with it
+        // like webOS: a contrast under 512 takes the colour down with it
         int contrast = Value.CONTRAST.forChip(get(context, Value.CONTRAST));
         if (value == Value.COLOUR && contrast < Value.CONTRAST.neutral) {
             number = number * contrast / Value.CONTRAST.neutral;

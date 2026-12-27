@@ -10,7 +10,7 @@
     <string name="picture">Picture</string>
     <string name="picture_hint">For videos. Menus keep their colours. Left and right change a value, every mode keeps its own.</string>
     <string name="picture_mode">Picture mode</string>
-    <string-array name="picture_modes"><item>Standard</item><item>Vivid</item><item>Cinema</item><item>My own</item></string-array>
+    <string-array name="picture_modes"><item>Standard</item><item>Vivid</item><item>Cinema</item><item>Sports</item><item>Game</item><item>Expert</item><item>My own</item></string-array>
     <string name="contrast">Contrast</string>
     <string name="brightness">Brightness</string>
     <string name="colour">Colour</string>
