@@ -17,6 +17,13 @@
     <string name="tint">Tint</string>
     <string name="red">Red %1$d</string>
     <string name="green">Green %1$d</string>
+    <string name="shape">HDMI aspect ratio</string>
+    <string name="shape_hint">For the HDMI inputs. Zoom cuts off the edges, for only up and down leave the width at 0. The position moves the part you see.</string>
+    <string-array name="shapes"><item>Automatic</item><item>16:9, full screen</item><item>4:3</item><item>Zoom</item></string-array>
+    <string name="zoom_width">Zoom width</string>
+    <string name="zoom_height">Zoom height</string>
+    <string name="zoom_x">Position left and right</string>
+    <string name="zoom_y">Position up and down</string>
     <string name="reset">Reset this picture mode</string>
 
     <string name="sound">Sound</string>

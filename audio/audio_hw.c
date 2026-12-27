@@ -68,6 +68,8 @@
 #define DIGITAL_THROUGH 2 /* as it comes, whatever is connected */
 #define DOLBY_KEY "o20n_hdmi_dolby" /* from tuning/: a bit for each HDMI port that may send Dolby, hdmi/service.cpp tells the devices */
 #define DOLBY_PROPERTY "persist.vendor.o20n.hdmi_dolby"
+#define SHAPE_KEY "o20n_shape" /* from tuning/, only passed on: a system app can't write vendor properties. hwcomposer/Shape.h checks it */
+#define SHAPE_PROPERTY "persist.vendor.o20n.shape"
 #define INPUT_LOOK_NS 80000000LL /* after a change of the sample rate the driver says "no sound" for 140 ms */
 #define TONE_KEY "o20n_tone" /* AudioManager.setParameters() from tuning/ */
 #define TONE_PROPERTY "persist.vendor.o20n.tone"
@@ -735,6 +737,10 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
     if (str_parms_get_str(parms, DOLBY_KEY, text, sizeof(text)) >= 0) {
         if (number_parse(text, 15, &n)) property_set(DOLBY_PROPERTY, text);
         else ret = -EINVAL;
+    }
+    if (str_parms_get_str(parms, SHAPE_KEY, text, sizeof(text)) >= 0) {
+        if (text[strspn(text, "abcdefghijklmnopqrstuvwxyz0123456789,-")]) ret = -EINVAL;
+        else property_set(SHAPE_PROPERTY, text);
     }
     str_parms_destroy(parms);
     return ret;

@@ -14,6 +14,8 @@
 #include <mutex>
 #include <thread>
 
+#include "Shape.h"
+
 class HdmiInput {
 public:
     HdmiInput(int screenWidth, int screenHeight) : mScreenWidth(screenWidth), mScreenHeight(screenHeight) {}
@@ -33,7 +35,7 @@ private:
     bool start(int port);
     void follow();
     Size signal();
-    bool place(const Size& s, const Rect& to);
+    bool place(const Size& s, const Rect& to, const Shape& shape);
 
     const int mScreenWidth, mScreenHeight;
     int mPort = 0, mPorts = -1, mWindow = -1;

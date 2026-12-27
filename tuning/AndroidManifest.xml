@@ -42,6 +42,8 @@
             android:launchMode="singleTop" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|navigation" />
         <activity android:name=".FormatActivity" android:label="@string/hdmi_format" android:exported="false"
             android:launchMode="singleTop" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|navigation" />
+        <activity android:name=".ShapeActivity" android:label="@string/shape" android:exported="false"
+            android:launchMode="singleTop" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|navigation" />
         <receiver android:name=".ButtonReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>

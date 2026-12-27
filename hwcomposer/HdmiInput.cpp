@@ -4,6 +4,7 @@
 #define LOG_TAG "hwcomposer.o20n"
 #include "HdmiInput.h"
 
+#include <cutils/properties.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <log/log.h>
@@ -136,37 +137,31 @@ HdmiInput::Size HdmiInput::signal() {
     return s.w >= 320 && s.w <= 4096 && s.h >= 200 && s.h <= 2304 ? s : Size{0, 0};
 }
 
-bool HdmiInput::place(const Size& s, const Rect& to) {
-    Rect r = to;
-    // computers have other shapes. The 720 and 1440 wide ones of videos have no square pixels: they fill the screen
-    const double shape = (double)s.w / s.h;
-    if (s.w != 720 && s.w != 1440 && s.h > 576 && fabs(shape - 16 / 9.0) > 0.15) {
-        if (shape * r.h < r.w) {
-            r.w = (int)(shape * r.h / 2) * 2;
-            r.x += (to.w - r.w) / 4 * 2;
-        } else {
-            r.h = (int)(r.w / shape / 2) * 2;
-            r.y += (to.h - r.h) / 4 * 2;
-        }
-    }
+bool HdmiInput::place(const Size& s, const Rect& to, const Shape& shape) {
+    const Shape::Rect f = shape.from(s.w, s.h), r = shape.at(s.w, s.h, {to.x, to.y, to.w, to.h});
     auto w16 = [](int v) { return (uint16_t)v; };
-    win_region w = {{0, 0, w16(s.w), w16(s.h)}, {0, 0, w16(s.w), w16(s.h)}, {w16(r.x), w16(r.y), w16(r.w), w16(r.h)}, 0};
-    ALOGI("HDMI %d: %dx%d at %dx%d+%d+%d", mPort, s.w, s.h, r.w, r.h, r.x, r.y);
+    win_region w = {{w16(f.x), w16(f.y), w16(f.w), w16(f.h)}, {0, 0, w16(s.w), w16(s.h)}, {w16(r.x), w16(r.y), w16(r.w), w16(r.h)}, 0};
+    ALOGI("HDMI %d: %dx%d+%d+%d of %dx%d at %dx%d+%d+%d", mPort, f.w, f.h, f.x, f.y, s.w, s.h, r.w, r.h, r.x, r.y);
     return control(mWindow, true, kWinRegion, &w);
 }
 
 void HdmiInput::follow() {
     Size seen = {}, placed = {};
     Rect at = {};
+    Shape as;
     std::unique_lock<std::mutex> l(mLock);
     while (!mStop) {
         const Rect to = mTo;
         l.unlock();
         const Size now = signal();
+        char text[PROPERTY_VALUE_MAX];
+        property_get(SHAPE_PROPERTY, text, "");
+        const Shape shape = Shape::parse(text);
         // twice the same: while a device changes its picture, the numbers can be half old, half new
-        if (now.w && now == seen && to.w && (!(now == placed) || !(to == at)) && place(now, to)) {
+        if (now.w && now == seen && to.w && (!(now == placed) || !(to == at) || !(shape == as)) && place(now, to, shape)) {
             placed = now;
             at = to;
+            as = shape;
         }
         if (!now.w) placed = {};    // it comes back as a new one
         seen = now;
