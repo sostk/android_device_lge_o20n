@@ -1,4 +1,6 @@
 # settings of the Magic Remote driver
 type sysfs_magic_remote, fs_type, sysfs_type;
+# processor cores on and off, how early compressed memory is used
+type proc_o20n_speed, fs_type, proc_type;
 # contrast, brightness, colour and tint
 type sysfs_o20n_picture, fs_type, sysfs_type;

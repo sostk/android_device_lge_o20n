@@ -1,2 +1,4 @@
 # /sys/power/wake_lock in init.o20n.rc
 allow vendor_init self:global_capability2_class_set block_suspend;
+# LG's processor cores governor, swappiness
+allow vendor_init proc_o20n_speed:file w_file_perms;

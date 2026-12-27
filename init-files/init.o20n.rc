@@ -33,7 +33,18 @@ on post-fs-data
     mkdir /data/vendor/wifi/wpa 0770 wifi wifi
     mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
 
+on post-fs-data
+    write /sys/block/zram0/comp_algorithm lz4
+    write /sys/block/zram0/max_comp_streams 4
+    swapon_all /vendor/etc/fstab.o20n
+    # it is memory and not a drive: use it early, and read single pages
+    write /proc/sys/vm/swappiness 100
+    write /proc/sys/vm/page-cluster 0
+
 on boot
+    # LG's governor switches two of the four processor cores off and on all the time, good for webOS but not for Android.
+    # It never slows the processor down when it gets hot, it only lowers the voltage a little at 80 degrees. That part stays on
+    write /proc/lg/pm/mp_enable 0
     setprop sys.usb.configfs 0
     # power only turns Android's screen off: nobody knows yet if the TV wakes up again from the kernel's sleep
     write /sys/power/wake_lock o20n

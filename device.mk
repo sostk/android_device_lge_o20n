@@ -29,9 +29,11 @@ PRODUCT_DEXPREOPT_SPEED_APPS += \
     ContactsProvider \
     LeanbackIME \
     LineageSettingsProvider \
+    LiveTv \
     MediaProviderLegacy \
     NetworkStack \
     PackageInstaller_tv \
+    TVLauncher \
     TvProvider \
     TvSettingsTwoPanel \
     TvSystemUI

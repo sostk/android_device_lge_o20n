@@ -2,3 +2,5 @@
 /dev/block/by-name/c1_system    /system  ext4  ro,barrier=1                 wait,first_stage_mount
 /dev/block/by-name/c1_vendor    /vendor  ext4  ro,barrier=1                 wait,first_stage_mount
 /dev/block/by-name/c1_userdata  /data    ext4  noatime,nosuid,nodev         wait,check
+# compressed memory: LG's drivers keep 900 MB for themselves, the rest is little for Android. webOS does the same with 600 MB
+/dev/block/zram0                none     swap  defaults                     zramsize=1073741824
