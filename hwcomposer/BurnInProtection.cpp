@@ -75,8 +75,8 @@ void BurnInProtection::run(int window) {
     OrbitPath p;
     // The display's firmware misses the call right after the first picture (measured: 10 ms later is too early), and it ignores the
     // same values. So once more a bit later, off and on, else the picture can stay slanted.
-    for (int wait : {3, 12}) {
-        std::this_thread::sleep_for(std::chrono::seconds(wait));
+    for (int wait : {300, 2700, 12000}) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(wait));
         const vsc_rect menus = {0, 0, 1920, 1080}, panel = {0, 0, kPanelWidth, kPanelHeight};
         const vsc_rect bigger = {0, 0, kPanelWidth + OrbitPath::kWidth, kPanelHeight + OrbitPath::kHeight};
         set(window, kOrbitWindow, menus, panel);
