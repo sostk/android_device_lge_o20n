@@ -19,6 +19,7 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init-files/LG_Magic_Remote.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/LG_Magic_Remote.kl \
     $(LOCAL_PATH)/init-files/o20n-log.sh:$(TARGET_COPY_OUT_VENDOR)/etc/o20n-log.sh \
     $(LOCAL_PATH)/init-files/o20n-setup.sh:$(TARGET_COPY_OUT_VENDOR)/etc/o20n-setup.sh \
+    $(LOCAL_PATH)/init-files/o20n-tuner.sh:$(TARGET_COPY_OUT_VENDOR)/bin/o20n-tuner \
     $(LOCAL_PATH)/init-files/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
 # Compiled at build time. Without a profile the build only checks an app, and then the TV's slow processor interprets it.

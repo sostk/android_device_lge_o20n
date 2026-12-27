@@ -1,0 +1,18 @@
+# loads LG's tuner drivers, see init-files/o20n-tuner.sh
+type o20n_tuner, domain;
+type o20n_tuner_exec, exec_type, vendor_file_type, file_type;
+type sysfs_o20n_tuner, fs_type, sysfs_type;
+
+init_daemon_domain(o20n_tuner)
+
+allow o20n_tuner { vendor_shell_exec vendor_toolbox_exec }:file rx_file_perms;
+allow o20n_tuner self:capability sys_module;
+allow o20n_tuner vendor_file:system module_load;
+r_dir_file(o20n_tuner, vendor_file)
+# webos_tv.ko reads the TV's model from the command line and gives its thread a priority
+allow o20n_tuner proc_cmdline:file r_file_perms;
+allow o20n_tuner sysfs_o20n_tuner:dir r_dir_perms;
+allow o20n_tuner sysfs_o20n_tuner:file rw_file_perms;
+allow o20n_tuner sysfs:file r_file_perms;
+allow o20n_tuner device:dir r_dir_perms;
+allow o20n_tuner dvb_device:chr_file getattr;

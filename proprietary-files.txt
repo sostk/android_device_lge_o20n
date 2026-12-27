@@ -85,3 +85,13 @@ bsp/lib/firmware/wifi_mt7921.cfg:vendor/firmware/wifi_mt7921.cfg
 bsp/lib/firmware/woble_setting_7663.bin:vendor/firmware/woble_setting_7663.bin
 bsp/lib/firmware/woble_setting_7668.bin:vendor/firmware/woble_setting_7668.bin
 bsp/lib/firmware/woble_setting_7961.bin:vendor/firmware/woble_setting_7961.bin
+
+# Tuner drivers (LG and Silicon Labs), made loadable for our kernel. demod_khal.ko is from our kernel
+modules/demod_khal.ko:vendor/lib/modules/demod_khal.ko
+modules/dvb_common_adapter.ko:vendor/lib/modules/dvb_common_adapter.ko
+modules/dvb_dtv_soc.ko:vendor/lib/modules/dvb_dtv_soc.ko
+modules/dvb_dtv_soc_chip.ko:vendor/lib/modules/dvb_dtv_soc_chip.ko
+modules/dvb_si2178b_chip.ko:vendor/lib/modules/dvb_si2178b_chip.ko
+modules/dvb_silab_adapter.ko:vendor/lib/modules/dvb_silab_adapter.ko
+modules/si2178b.ko:vendor/lib/modules/si2178b.ko
+modules/webos_tv.ko:vendor/lib/modules/webos_tv.ko
