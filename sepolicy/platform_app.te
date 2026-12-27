@@ -1,0 +1,2 @@
+# the antenna socket (tv/): Android's TV input service opens the devices, the app uses them
+allow platform_app dvb_device:chr_file { read write getattr ioctl };

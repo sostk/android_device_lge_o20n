@@ -1,0 +1,32 @@
+// The antenna socket: a TV input for Android with channel search and guide. The Live TV app shows it.
+android_app {
+    name: "AntennaTv",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    sdk_version: "system_current",
+    certificate: "platform",
+    system_ext_specific: true,
+    jni_libs: ["libo20ntv"],
+    use_embedded_native_libs: true,
+    compile_multilib: "64",
+    optimize: {
+        enabled: false,
+    },
+}
+
+cc_library_shared {
+    name: "libo20ntv",
+    srcs: ["jni/*.c"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Wno-unused-parameter",
+    ],
+    c_std: "gnu17",
+    header_libs: ["jni_headers"],
+    static_libs: ["libo20ntv_ffmpeg"],
+    ldflags: ["-Wl,--exclude-libs,ALL"],
+    sdk_version: "current",
+    system_ext_specific: true,
+}

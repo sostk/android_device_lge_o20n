@@ -85,6 +85,9 @@ PRODUCT_PACKAGES += HdmiInputs
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.hdmi.cec.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.hdmi.cec.xml
 
+# the antenna socket (tv/), and the app that shows it
+PRODUCT_PACKAGES += AntennaTv LiveTv
+
 # Sound: the TV's speakers (audio/audio_hw.c, silent until persist.vendor.o20n.speakers is 1), a soundbar, Bluetooth and USB
 PRODUCT_PACKAGES += \
     android.hardware.audio.service \

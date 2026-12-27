@@ -103,6 +103,14 @@ No HDR yet. Not tried on the TV yet: the kernel leaves its HDMI driver out until
 `lg1k.kdrv_skip=DEMOD_Init` on the command line loads it
 (the soundbar needs it, too).
 
+## Antenna
+
+`tv/` is a TV input for the antenna socket (DVB-T, Australian channels). The Live TV app of Android shows it: channels with their numbers, guide, choice of sound. The search is in Live TV under Channel sources, Antenna.
+
+- The tuner is used through Linux's normal `/dev/dvb` devices. The drivers for it are LG's and aren't loaded yet, so this has only run with a pretend tuner in an emulator, never on the TV.
+- Pictures (MPEG-2, H.264, HEVC) go to Android's decoders. Android has none for the sound of TV channels, `tv/ffmpeg` is a small part of FFmpeg 7.1.1 (LGPL 2.1) for MP2, AC-3, E-AC-3 and AAC.
+- Missing: subtitles, recording, smoothing of interlaced pictures, encrypted channels.
+
 ## USB drive
 
 16 GB or more. `usb/write-usb.sh` makes it on a PC, `new` erases the whole drive, `update` keeps apps and settings:

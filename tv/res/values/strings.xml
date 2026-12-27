@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Antenna</string>
+    <string name="search">Channel search</string>
+    <string name="cable">Is the antenna cable plugged into the TV? The search takes two to four minutes.</string>
+    <string name="at">Channel %1$s, %2$.1f MHz</string>
+    <string name="none_yet">No channels yet</string>
+    <plurals name="found">
+        <item quantity="zero">No channels yet</item>
+        <item quantity="one">%d channel found</item>
+        <item quantity="other">%d channels found</item>
+    </plurals>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="again">Search again</string>
+    <string name="watch">Watch TV</string>
+    <string name="done">The search is finished.</string>
+    <string name="stopped">Stopped. Your old channels are still there.</string>
+    <string name="nothing">No channels found. Check the antenna cable, then search again. Your old channels are still there.</string>
+    <string name="no_tuner">The tuner of the TV isn\'t running.</string>
+</resources>

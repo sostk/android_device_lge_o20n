@@ -6,6 +6,8 @@
 /dev/cec0             0660  system  system
 /dev/video12          0660  system  system
 /dev/video13          0660  system  system
+# the TV tuner and the chip's demux, Android opens them for tv/
+/dev/dvb*             0660  system      system
 # video decoder: the decoder, its memory, loading its program
 /dev/vdec             0660  mediacodec  system
 /dev/hma              0660  mediacodec  system
