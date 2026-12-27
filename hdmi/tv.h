@@ -28,7 +28,7 @@ struct Io {
     virtual int ioctl(int fd, unsigned long request, void* arg);
 };
 
-std::array<uint8_t, 256> makeEdid(int port);
+std::array<uint8_t, 256> makeEdid(int port, bool dolby);
 
 class Tv {
   public:
@@ -61,6 +61,7 @@ class Tv {
 
     /* Called from the class's own thread. A new listener first hears about everything that is already connected. */
     void onHotplug(std::function<void(int port, bool connected)> f);
+    void dolby(std::function<bool()> wanted); /* before start(): may the devices send Dolby sound? Asked again all the time */
     void onCable(std::function<void(int port, bool connected)> f); /* the same for a second listener */
     void onMessage(std::function<void(const uint8_t* message, size_t length)> f);
     void onEarc(std::function<void(Earc)> state, std::function<void(const std::vector<uint8_t>&)> capabilities);
@@ -84,6 +85,9 @@ class Tv {
     Earc mSeenEarc = Earc::IDLE;
     std::vector<uint8_t> mSeenCapabilities;
     std::function<void(int, bool)> mHotplug, mCable;
+    std::function<bool()> mDolbyWanted; /* only before the thread starts */
+    bool mDolby = false;
+    bool writeEdids();
     std::function<void(const uint8_t*, size_t)> mMessage;
     std::function<void(Earc)> mEarcState;
     std::function<void(const std::vector<uint8_t>&)> mEarcCapabilities;

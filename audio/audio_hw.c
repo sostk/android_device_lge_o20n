@@ -51,15 +51,20 @@
 #define DECODER_HDMI(port) (4 + (port)) /* ports count from 1 */
 #define FORMAT_PCM 0x01 /* the numbers of "Ahdmi Port AudioMode" are the same as those of "Adec Codec" */
 #define FORMAT_MPEG 0x20 /* after it come DTS, which the chip can't decode, and "no sound" */
-#define INPUT_KEY "o20n_input" /* from inputs/: HDMI port or 0, volume in hundredths of a dB below full or -1 */
+#define INPUT_KEY "o20n_input" /* from inputs/: HDMI port or 0, volume in hundredths of a dB below full or -1, soundbar's best format */
+#define SOUNDBAR_PCM 0
+#define SOUNDBAR_AC3 1 /* Dolby Digital */
+#define SOUNDBAR_EAC3 2 /* and Dolby Digital Plus */
+#define DOLBY_KEY "o20n_hdmi_dolby" /* from tuning/: 1 lets HDMI devices send Dolby, hdmi/service.cpp tells them */
+#define DOLBY_PROPERTY "persist.vendor.o20n.hdmi_dolby"
 #define INPUT_LOOK_NS 80000000LL /* after a change of the sample rate the driver says "no sound" for 140 ms */
 #define TONE_KEY "o20n_tone" /* AudioManager.setParameters() from tuning/ */
 #define TONE_PROPERTY "persist.vendor.o20n.tone"
 
 struct o20n_input {
-    int port, volume; /* wanted */
+    int port, volume, soundbar; /* wanted */
     int on; /* the port that plays, 0: none */
-    int format, set_volume;
+    int format, set_volume, set_soundbar;
     int64_t look_at;
     struct mixer* mixer; /* open as long as a port is wanted */
 };
@@ -116,8 +121,20 @@ static int output_of(audio_devices_t device) {
     return device == AUDIO_DEVICE_OUT_HDMI_ARC || device == AUDIO_DEVICE_OUT_HDMI_EARC ? ARC : SPEAKERS;
 }
 
+/* ARC and eARC: stereo, or what comes from the decoder as Dolby again. eARC does the same as ARC then ("set type" 0). */
+static int soundbar_format(struct mixer* mixer, int soundbar) {
+    int ret = 0;
+    SET("Sndout Spdif OutputType", 1, soundbar == SOUNDBAR_EAC3 ? 4 : soundbar == SOUNDBAR_AC3 ? 2 : 1);
+    SET("Sndout EARC Outputtype", soundbar ? 0 : 2, 1, 0, 0, 1); /* PCM, everything mixed */
+    return ret;
+}
+
 static void input_stop(struct mixer* mixer, int output) {
     int ret = 0;
+    if (output == ARC) {
+        soundbar_format(mixer, SOUNDBAR_PCM);
+        SET("Sndout MainAudio Output", FROM_PCM, DEVICE), ret = 0;
+    }
     /* each one, whatever the one before it said */
     SET("Mute Input", FROM_DECODER, DECODER, 1), ret = 0;
     SET("Sndout Disconnect", output, FROM_DECODER, DECODER), ret = 0;
@@ -133,7 +150,7 @@ static int input_volume(struct mixer* mixer, int volume) {
     return ret;
 }
 
-static int input_start(struct mixer* mixer, int port, int format, int volume, int output) {
+static int input_start(struct mixer* mixer, int port, int format, int volume, int output, int soundbar) {
     int ret = 0;
     SET("Adec Open", DECODER);
     if (ret) return ret;
@@ -142,6 +159,10 @@ static int input_start(struct mixer* mixer, int port, int format, int volume, in
     /* the volume first: nothing may be loud for a moment */
     if (!ret) ret = input_volume(mixer, volume);
     SET("Sndout Connect", output, FROM_DECODER, DECODER);
+    if (!ret && output == ARC && soundbar && format != FORMAT_PCM) {
+        SET("Sndout MainAudio Output", FROM_DECODER, DECODER);
+        if (!ret) ret = soundbar_format(mixer, soundbar);
+    }
     SET("Adec Start", DECODER);
     if (ret) input_stop(mixer, output);
     return ret;
@@ -176,14 +197,15 @@ static void input_look(struct o20n_audio* dev) {
     name[10] = '0' + in->port - 1;
     format = get(in->mixer, name, 0);
     good = format >= FORMAT_PCM && format <= FORMAT_MPEG;
-    if (in->on && (in->on != in->port || in->format != format)) input_off(dev);
+    if (in->on && (in->on != in->port || in->format != format || in->set_soundbar != in->soundbar)) input_off(dev);
     if (!in->on && good) {
-        if (input_start(in->mixer, in->port, format, in->volume, output_of(dev->connected))) {
+        if (input_start(in->mixer, in->port, format, in->volume, output_of(dev->connected), in->soundbar)) {
             in->look_at = now_ns() + RETRY_SECONDS * 1000000000LL;
             return;
         }
         in->on = in->port;
         in->format = format;
+        in->set_soundbar = in->soundbar;
         in->set_volume = in->volume;
         ALOGI("HDMI %d: sound on, format 0x%x", in->on, format);
     }
@@ -224,8 +246,7 @@ static int connect_output(struct o20n_audio* dev) {
     SET("Sndout Open", output);
     SET("Sndout Connect", output, FROM_PCM, DEVICE);
     if (output == ARC) {
-        SET("Sndout Spdif OutputType", 1, 1);        /* PCM */
-        SET("Sndout EARC Outputtype", 2, 1, 0, 0, 1); /* PCM, everything mixed */
+        if (!ret) ret = soundbar_format(mixer, SOUNDBAR_PCM);
         SET("Sndout ARC OnOff", dev->wanted == AUDIO_DEVICE_OUT_HDMI_ARC); /* the wire of plain ARC */
         SET("Sndout EARC OnOff", dev->wanted == AUDIO_DEVICE_OUT_HDMI_EARC);
     } else if (!ret) {
@@ -461,7 +482,7 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
     struct str_parms* parms = str_parms_create_str(kvpairs);
     struct tone_settings tone;
     char text[PROPERTY_VALUE_MAX], end;
-    int ret = 0, port, volume;
+    int ret = 0, port, volume, soundbar;
 
     if (!parms) return -ENOMEM;
     if (str_parms_get_str(parms, TONE_KEY, text, sizeof(text)) >= 0) {
@@ -476,10 +497,12 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
         }
     }
     if (str_parms_get_str(parms, INPUT_KEY, text, sizeof(text)) >= 0) {
-        if (sscanf(text, "%d,%d%c", &port, &volume, &end) == 2 && port >= 0 && port <= 4 && volume >= -1 && volume <= 9600) {
+        if (sscanf(text, "%d,%d,%d%c", &port, &volume, &soundbar, &end) == 3 && port >= 0 && port <= 4 && volume >= -1 &&
+            volume <= 9600 && soundbar >= SOUNDBAR_PCM && soundbar <= SOUNDBAR_EAC3) {
             pthread_mutex_lock(&dev->lock);
             dev->input.port = port;
             dev->input.volume = volume;
+            dev->input.soundbar = soundbar;
             dev->input.look_at = 0;
             if (dev->out && dev->out->pcm) input_look(dev);
             pthread_mutex_unlock(&dev->lock);
@@ -487,6 +510,10 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
             ALOGE("wrong input \"%s\"", text);
             ret = -EINVAL;
         }
+    }
+    if (str_parms_get_str(parms, DOLBY_KEY, text, sizeof(text)) >= 0) {
+        if (!strcmp(text, "0") || !strcmp(text, "1")) property_set(DOLBY_PROPERTY, text);
+        else ret = -EINVAL;
     }
     str_parms_destroy(parms);
     return ret;

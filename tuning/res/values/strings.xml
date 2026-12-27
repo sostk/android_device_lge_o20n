@@ -20,7 +20,7 @@
     <string name="reset">Reset this picture mode</string>
 
     <string name="sound">Sound</string>
-    <string name="sound_hint">For the TV\'s speakers and a soundbar on HDMI. Every mode keeps its own bass to treble. Night mode makes quiet parts louder and loud parts quieter.</string>
+    <string name="sound_hint">For the TV\'s speakers and a soundbar on HDMI. Every mode keeps its own bass to treble. Night mode makes quiet parts louder and loud parts quieter. After a change of Dolby, unplug the HDMI device once.</string>
     <string name="sound_mode">Sound mode</string>
     <string-array name="sound_modes"><item>Standard</item><item>Cinema</item><item>Music</item><item>Clear voice</item><item>My own</item></string-array>
     <string name="bass">Bass (100 Hz)</string>
@@ -37,5 +37,6 @@
     <string name="on">On</string>
     <string name="delay">Sound later than the picture</string>
     <string name="ms">%1$d ms</string>
+    <string name="hdmi_dolby">Dolby from HDMI devices</string>
     <string name="reset_sound">Reset the sound settings</string>
 </resources>

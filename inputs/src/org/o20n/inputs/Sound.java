@@ -2,6 +2,8 @@ package org.o20n.inputs;
 
 import android.content.Context;
 import android.media.AudioAttributes;
+import android.media.AudioDescriptor;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
 import android.media.AudioManager;
@@ -66,15 +68,32 @@ final class Sound {
         mManager.abandonAudioFocusRequest(mFocus);
     }
 
-    /** o20n_input: port (0 is off), volume in hundredths of a dB below full, or -1 for silence. */
+    /** The best format of a soundbar on ARC or eARC: 0 stereo, 1 Dolby Digital, 2 also Dolby Digital Plus. */
+    private int soundbar() {
+        int best = 0;
+        for (AudioDeviceInfo device : mManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            int type = device.getType();
+            if (type != AudioDeviceInfo.TYPE_HDMI_ARC && type != AudioDeviceInfo.TYPE_HDMI_EARC) continue;
+            for (AudioDescriptor d : device.getAudioDescriptors()) {
+                byte[] sad = d.getDescriptor();
+                if (d.getStandard() != AudioDescriptor.STANDARD_EDID || sad.length < 1) continue;
+                int format = sad[0] >> 3 & 15;    // CTA-861: 2 is Dolby Digital, 10 Dolby Digital Plus
+                if (format == 10) best = 2;
+                else if (format == 2) best = Math.max(best, 1);
+            }
+        }
+        return best;
+    }
+
+    /** o20n_input: port (0 is off), volume in hundredths of a dB below full, or -1 for silence, and soundbar(). */
     private void send() {
         int stream = AudioManager.STREAM_MUSIC;
         int index = mManager.getStreamVolume(stream), volume = -1;
         if (index > 0 && !mManager.isStreamMute(stream)) {
-            float db = mManager.getStreamVolumeDb(stream, index, android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
+            float db = mManager.getStreamVolumeDb(stream, index, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
             volume = Math.max(0, Math.min(9600, Math.round(-db * 100)));
         }
-        String now = "o20n_input=" + mPort + "," + (mPort == 0 ? -1 : volume);
+        String now = "o20n_input=" + mPort + "," + (mPort == 0 ? "-1,0" : volume + "," + soundbar());
         if (now.equals(mSent)) return;
         mSent = now;
         mManager.setParameters(now);

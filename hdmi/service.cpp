@@ -21,6 +21,8 @@
 #include <string>
 #include <vector>
 
+#include <cutils/properties.h>
+
 #include "input_handle.h"
 #include "tv.h"
 
@@ -279,6 +281,7 @@ int main() {
     static o20n::Tv tv(io);
 
     /* Without the hardware the services still have to appear, Android waits for them. */
+    tv.dolby([] { return property_get_bool("persist.vendor.o20n.hdmi_dolby", false); }); /* from audio/audio_hw.c */
     if (!tv.start()) ALOGE("HDMI works only in part");
     ABinderProcess_setThreadPoolMaxThreadCount(2);
     ABinderProcess_startThreadPool();

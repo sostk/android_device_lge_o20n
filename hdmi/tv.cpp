@@ -27,8 +27,8 @@ constexpr uint32_t kVendorLg = 0x00e091;
 int Io::open(const char* path) { return ::open(path, O_RDWR | O_CLOEXEC); }
 int Io::ioctl(int fd, unsigned long request, void* arg) { return ::ioctl(fd, request, arg); }
 
-/* A plain 4K TV with stereo sound. A device reads its place in the HDMI tree from it, CEC and ARC need that. */
-std::array<uint8_t, 256> makeEdid(int port) {
+/* A plain 4K TV with stereo sound, or also Dolby Digital and Dolby Digital Plus. A device reads its place in the HDMI tree from it, CEC and ARC need that. */
+std::array<uint8_t, 256> makeEdid(int port, bool dolby) {
     std::array<uint8_t, 256> e{};
     static const uint8_t base[126] = {
             0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x1e, 0x6d, 0x20, 0x00, 1, 1, 1, 1, /* GSM */
@@ -42,7 +42,7 @@ std::array<uint8_t, 256> makeEdid(int port) {
             /* 24-60 Hz, 30-135 kHz, 600 MHz */
             0, 0, 0, 0xfd, 0, 24, 60, 30, 135, 60, 0, 0x0a, ' ', ' ', ' ', ' ', ' ', ' ',
             0, 0, 0, 0xfc, 0, 'L', 'G', ' ', 'T', 'V', 0x0a, ' ', ' ', ' ', ' ', ' ', ' ', ' '};
-    const uint8_t more[] = {
+    std::vector<uint8_t> more = {
             2, 3, 0, 0xf1, /* length below; sound, YCbCr */
             0x4a, 97, 96, 16, 31, 4, 19, 93, 34, 32, 1, /* 4K 60/50, 1080p 60/50, 720p 60/50, 24 and 30 Hz, 480p */
             0x23, 0x09, 0x07, 0x07, /* stereo PCM, 32-48 kHz */
@@ -50,10 +50,18 @@ std::array<uint8_t, 256> makeEdid(int port) {
             0x67, 0x03, 0x0c, 0x00, uint8_t(port << 4), 0x00, 0x00, 340 / 5, /* HDMI: the address, port.0.0.0 */
             0x67, 0xd8, 0x5d, 0xc4, 1, 600 / 5, 0x80, 0x00}; /* HDMI 2.0 */
 
+    if (dolby) {
+        const uint8_t formats[] = {
+                0x15, 0x07, 640 / 8, /* Dolby Digital, 6 channels, 32-48 kHz, 640 kbit/s */
+                0x57, 0x06, 0x00}; /* Dolby Digital Plus, 8 channels, 44.1 and 48 kHz, no Atmos */
+        const int sound = 4 + 11; /* where that block begins */
+        more.insert(more.begin() + sound + 4, formats, formats + sizeof(formats));
+        more[sound] += sizeof(formats);
+    }
     memcpy(&e[0], base, sizeof(base));
     e[126] = 1;
-    memcpy(&e[128], more, sizeof(more));
-    e[130] = sizeof(more);
+    memcpy(&e[128], more.data(), more.size());
+    e[130] = more.size();
     for (int block = 0; block < 256; block += 128) {
         uint8_t sum = 0;
         for (int i = 0; i < 127; i++) sum += e[block + i];
@@ -105,22 +113,28 @@ bool Tv::startCec() {
     return true;
 }
 
-bool Tv::startPorts() {
+bool Tv::writeEdids() {
     bool ok = true;
-    mPortsFd = mIo.open("/dev/video12");
-    if (mPortsFd < 0) {
-        ALOGE("/dev/video12: %s", strerror(errno));
-        return false;
-    }
-    /* first every EDID, then on: the kernel tells the devices to read it when a port goes on */
+    mDolby = mDolbyWanted && mDolbyWanted();
     for (int port = 1; port <= kPorts; port++) {
-        auto data = makeEdid(port);
+        auto data = makeEdid(port, mDolby);
         struct v4l2_ext_hdmi_edid edid = {};
         edid.port = port;
         edid.size = V4L2_EXT_HDMI_EDID_SIZE_256;
         edid.pData = data.data();
         ok &= control(mPortsFd, true, V4L2_CID_EXT_HDMI_EDID, &edid, sizeof(edid));
     }
+    return ok;
+}
+
+bool Tv::startPorts() {
+    mPortsFd = mIo.open("/dev/video12");
+    if (mPortsFd < 0) {
+        ALOGE("/dev/video12: %s", strerror(errno));
+        return false;
+    }
+    /* first every EDID, then on: the kernel tells the devices to read it when a port goes on */
+    bool ok = writeEdids();
     for (int port = 1; port <= kPorts; port++) {
         struct v4l2_ext_hdmi_hpd hpd = {.port = uint32_t(port), .hpd_state = V4L2_EXT_HDMI_HPD_ENABLE};
         ok &= control(mPortsFd, true, V4L2_CID_EXT_HDMI_HPD, &hpd, sizeof(hpd));
@@ -264,6 +278,7 @@ void Tv::onHotplug(std::function<void(int, bool)> f) {
     mHotplug = std::move(f);
     mSeen = {};
 }
+void Tv::dolby(std::function<bool()> wanted) { mDolbyWanted = std::move(wanted); }
 void Tv::onCable(std::function<void(int, bool)> f) {
     std::lock_guard<std::mutex> l(mLock);
     mCable = std::move(f);
@@ -324,6 +339,8 @@ void Tv::receive() {
 }
 
 void Tv::check() {
+    /* a device reads it when it is plugged in again */
+    if (mPortsFd >= 0 && mDolbyWanted && mDolbyWanted() != mDolby) writeEdids();
     std::lock_guard<std::mutex> l(mLock);
     for (int port = 1; port <= kPorts && (mHotplug || mCable); port++) {
         bool now = connected(port);

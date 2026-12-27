@@ -12,6 +12,7 @@ import java.util.StringJoiner;
  */
 final class Sound {
     private static final String KEY_MODE = "mode";
+    private static final String KEY_HDMI_DOLBY = "hdmi_dolby";
 
     enum Value {
         BASS(R.string.bass, -10, 10, 1, true),
@@ -90,6 +91,16 @@ final class Sound {
         for (Value v : Value.values()) edit.remove(key(context, v));
         edit.apply();
         send(context);
+    }
+
+    /** May HDMI devices send Dolby? Not one of the values: it belongs to the inputs, hdmi/ tells the devices. */
+    static boolean hdmiDolby(Context context) {
+        return saved(context).getBoolean(KEY_HDMI_DOLBY, false);
+    }
+
+    static void setHdmiDolby(Context context, boolean on) {
+        saved(context).edit().putBoolean(KEY_HDMI_DOLBY, on).apply();
+        context.getSystemService(AudioManager.class).setParameters("o20n_hdmi_dolby=" + (on ? 1 : 0));
     }
 
     private static void send(Context context) {

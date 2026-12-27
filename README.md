@@ -88,8 +88,9 @@ soundbar yet. The kernel keeps the ports off until this service has written thei
 The INPUT button opens the list of the four HDMI inputs (`inputs/`). The picture goes from the plug to the screen without Android:
 `hdmi/` gives Android a TV input for each port, and `hwcomposer/HdmiInput.cpp` puts the port on the TV's video plane behind the
 menus. The sound goes through the decoder of the sound chip (`audio/audio_hw.c`); the bass, treble, balance and night settings
-don't reach it. While a device is on the screen, the arrows, OK and BACK go to it through CEC. SDR and stereo only for now. Not
-tried on the TV yet: the kernel leaves its HDMI driver out until then, `lg1k.kdrv_skip=DEMOD_Init` on the command line loads it
+don't reach it. While a device is on the screen, the arrows, OK and BACK go to it through CEC. "Dolby from HDMI
+devices" on the sound page (off at first) lets them send Dolby Digital and Dolby Digital Plus: a soundbar that knows it gets it as
+it is, the speakers get it decoded. No HDR yet. Not tried on the TV yet: the kernel leaves its HDMI driver out until then, `lg1k.kdrv_skip=DEMOD_Init` on the command line loads it
 (the soundbar needs it, too).
 
 ## USB drive
