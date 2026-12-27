@@ -1,0 +1,14 @@
+diff --git a/core/java/android/view/View.java b/core/java/android/view/View.java
+index d13f0e21b..23b834045 100644
+--- a/core/java/android/view/View.java
++++ b/core/java/android/view/View.java
+@@ -18119,7 +18119,8 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
+                             removeLongPressCallback();
+ 
+                             // Only perform take click actions if we were in the pressed state
+-                            if (!focusTaken) {
++                            // With a pointer the first click counts, also where touching only takes the focus
++                            if (!focusTaken || event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+                                 // Use a Runnable and post this rather than calling
+                                 // performClick directly. This lets other visual state
+                                 // of the view update before click actions start.

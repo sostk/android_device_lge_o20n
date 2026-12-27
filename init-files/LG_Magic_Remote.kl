@@ -1,0 +1,63 @@
+# LG's Magic Remote over Bluetooth. The file name is the name of the input device, the buttons are
+# in drivers/hid/hid-lgmagic.c in the kernel. The pointer and its click need no lines here.
+key 2     1
+key 3     2
+key 4     3
+key 5     4
+key 6     5
+key 7     6
+key 8     7
+key 9     8
+key 10    9
+key 11    0
+key 103   DPAD_UP
+key 105   DPAD_LEFT
+key 106   DPAD_RIGHT
+key 108   DPAD_DOWN
+# pressing the wheel
+key 28    DPAD_CENTER
+key 158   BACK
+key 172   HOME
+key 141   SETTINGS
+# "..." or 123
+key 438   MENU
+key 227   TV_INPUT
+# microphone or AI
+key 582   VOICE_ASSIST
+key 217   SEARCH
+key 580   APP_SWITCH
+key 142   SLEEP
+key 113   VOLUME_MUTE
+key 114   VOLUME_DOWN
+key 115   VOLUME_UP
+key 402   CHANNEL_UP
+key 403   CHANNEL_DOWN
+key 364   BOOKMARK
+key 365   GUIDE
+key 395   TV_CONTENTS_MENU
+key 358   INFO
+key 138   HELP
+key 370   CAPTIONS
+key 368   MEDIA_AUDIO_TRACK
+key 388   TV_TELETEXT
+key 372   TV_ZOOM_MODE
+key 377   TV
+key 398   PROG_RED
+key 399   PROG_GREEN
+key 400   PROG_YELLOW
+key 401   PROG_BLUE
+key 207   MEDIA_PLAY
+key 119   MEDIA_PAUSE
+key 128   MEDIA_STOP
+key 167   MEDIA_RECORD
+key 168   MEDIA_REWIND
+key 208   MEDIA_FAST_FORWARD
+key 165   MEDIA_PREVIOUS
+key 163   MEDIA_NEXT
+key 366   DVR
+# Netflix, Prime Video, Disney+, YouTube, LG Channels
+key 148   VIDEO_APP_1
+key 149   VIDEO_APP_2
+key 202   VIDEO_APP_3
+key 203   VIDEO_APP_4
+key 363   VIDEO_APP_5
