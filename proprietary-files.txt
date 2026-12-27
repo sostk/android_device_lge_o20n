@@ -16,6 +16,14 @@ rootfs/lib/firmware/lne_b0_weight2.bin:vendor/firmware/lne_b0_weight2.bin
 # Speaker amplifier settings
 amp/speakers.txt:vendor/etc/speakers.txt
 
+# LG's sound modes for the speakers
+lgse/game.txt:vendor/etc/lgse/game.txt
+lgse/movie.txt:vendor/etc/lgse/movie.txt
+lgse/music.txt:vendor/etc/lgse/music.txt
+lgse/news.txt:vendor/etc/lgse/news.txt
+lgse/sports.txt:vendor/etc/lgse/sports.txt
+lgse/standard.txt:vendor/etc/lgse/standard.txt
+
 # Graphics
 malisx2/vulkan.o20n.so:vendor/lib64/hw/vulkan.o20n.so;FIX_SONAME
 

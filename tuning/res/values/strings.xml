@@ -22,7 +22,7 @@
     <string name="sound">Sound</string>
     <string name="sound_hint">Every mode keeps its own bass to treble, every kind of output its own delay. Night mode makes quiet parts louder and loud parts quieter. Bluetooth gets the sound unchanged.</string>
     <string name="sound_mode">Sound mode</string>
-    <string-array name="sound_modes"><item>Standard</item><item>Cinema</item><item>Music</item><item>Clear voice</item><item>My own</item></string-array>
+    <string-array name="sound_modes"><item>Standard</item><item>Cinema</item><item>Sports</item><item>Music</item><item>Game</item><item>Clear voice</item><item>My own</item></string-array>
     <string name="bass">Bass (100 Hz)</string>
     <string name="low">Low (300 Hz)</string>
     <string name="middle">Middle (1 kHz)</string>

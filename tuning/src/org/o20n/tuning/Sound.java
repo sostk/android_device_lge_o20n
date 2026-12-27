@@ -41,15 +41,20 @@ final class Sound {
 
     /** In the order of R.array.sound_modes. */
     enum Mode {
-        STANDARD(0, 0, 0, 0, 0),
-        CINEMA(4, 1, 0, 2, 2),
-        MUSIC(3, 0, -1, 1, 3),
-        VOICE(-4, -1, 3, 4, 0),
-        OWN(0, 0, 0, 0, 0);
+        STANDARD("standard", 0, 0, 0, 0, 0),
+        CINEMA("movie", 4, 1, 0, 2, 2),
+        SPORTS("sports", 2, 1, 1, 2, 1),
+        MUSIC("music", 3, 0, -1, 1, 3),
+        GAME("game", 2, 0, 0, 1, 1),
+        VOICE("news", -4, -1, 3, 4, 0),
+        OWN("standard", 0, 0, 0, 0, 0);
 
+        /** webOS's name of it, audio/lgse.h has LG's tables for the speakers. */
+        final String lg;
         final int[] usual;
 
-        Mode(int... usual) {
+        Mode(String lg, int... usual) {
+            this.lg = lg;
             this.usual = usual;
         }
     }
@@ -109,6 +114,9 @@ final class Sound {
     static void send(Context context) {
         StringJoiner all = new StringJoiner(",", "o20n_tone=", "");
         for (Value v : Value.values()) all.add(Integer.toString(get(context, v)));
-        context.getSystemService(AudioManager.class).setParameters(all.toString());
+        StringJoiner mode = new StringJoiner(",", "o20n_sound_mode=", "");
+        mode.add(mode(context).lg);
+        for (int band : mode(context).usual) mode.add(Integer.toString(band));
+        context.getSystemService(AudioManager.class).setParameters(mode + ";" + all);
     }
 }
