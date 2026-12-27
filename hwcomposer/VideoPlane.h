@@ -1,0 +1,34 @@
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+// The TV's video plane, behind the menus: shows pictures of the video decoder without copying them.
+//
+#pragma once
+
+#include <hardware/hwcomposer2.h>
+#include <stdint.h>
+
+#include "../gralloc/video_ticket.h"
+
+class VideoPlane {
+public:
+    VideoPlane(int screenWidth, int screenHeight);
+    ~VideoPlane() { hide(); }
+    // the part "from" of the visible picture (0..1 of its size) at "to" on the screen of the menus
+    bool show(const VideoTicket& t, const hwc_frect_t& from, const hwc_rect_t& to);
+    void hide();
+
+private:
+    struct Rect {
+        int x, y, w, h;
+        bool operator==(const Rect&) const = default;
+    };
+    bool open();
+    bool setWindow(const Rect& in, int width, int height, const Rect& out);
+
+    const int mScreenWidth, mScreenHeight;
+    int mVo = -1, mWindow = -1;
+    uint64_t mNumber = 0;    // the one that is shown, 0: none
+    int mWidth = 0, mHeight = 0, mStride = 0;
+    Rect mIn = {}, mOut = {};
+};

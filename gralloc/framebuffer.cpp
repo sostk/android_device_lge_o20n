@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "gralloc_priv.h"
+#include "video_ticket.h"
 
 struct fb_context_t {
     framebuffer_device_t device;  // first, the framework only knows this part
@@ -28,8 +29,35 @@ struct fb_context_t {
     unsigned pages;
     unsigned back;
     bool swapRedBlue;
+    bool seeThrough;
     std::vector<uint32_t> row;
 };
+
+static int show_back(fb_context_t* ctx) {
+    if (ctx->pages < 2) return 0;
+    fb_var_screeninfo var = ctx->var;
+    var.xoffset = 0;
+    var.yoffset = ctx->back * ctx->var.yres;
+    var.activate = FB_ACTIVATE_VBL;
+    if (ioctl(ctx->fd, FBIOPAN_DISPLAY, &var) < 0) {
+        const int err = -errno;
+        ALOGE("switching the picture failed: %s", strerror(-err));
+        return err;
+    }
+    ctx->back ^= 1;
+    return 0;
+}
+
+static void fb_set_see_through(framebuffer_device_t* dev, bool on) {
+    reinterpret_cast<fb_context_t*>(dev)->seeThrough = on;
+}
+
+static int fb_clear(framebuffer_device_t* dev) {
+    auto* ctx = reinterpret_cast<fb_context_t*>(dev);
+    const size_t page = size_t(ctx->var.yres) * ctx->fix.line_length;
+    memset(ctx->mem + ctx->back * page, 0, page);
+    return show_back(ctx);
+}
 
 static int fb_post(framebuffer_device_t* dev, buffer_handle_t buffer) {
     auto* ctx = reinterpret_cast<fb_context_t*>(dev);
@@ -56,31 +84,20 @@ static int fb_post(framebuffer_device_t* dev, buffer_handle_t buffer) {
                width * 4);
         auto* out = reinterpret_cast<uint32_t*>(dst + size_t(y) * ctx->fix.line_length);
         const uint32_t* in = ctx->row.data();
-        // no transparency: whatever is behind this plane on the TV must not shine through
+        // no transparency when there is no video: whatever is behind this plane on the TV must not shine through
+        const uint32_t opaque = ctx->seeThrough ? 0 : 0xff000000u;
         if (ctx->swapRedBlue) {
             for (unsigned x = 0; x < width; x++) {
                 const uint32_t p = in[x];
-                out[x] = 0xff000000u | (p & 0xff) << 16 | (p & 0xff00) | (p >> 16 & 0xff);
+                out[x] = opaque | (p & 0xff00ff00u) | (p & 0xff) << 16 | (p >> 16 & 0xff);
             }
         } else {
-            for (unsigned x = 0; x < width; x++) out[x] = 0xff000000u | in[x];
+            for (unsigned x = 0; x < width; x++) out[x] = opaque | in[x];
         }
     }
     gralloc->unlock(gralloc, buffer);
 
-    if (ctx->pages > 1) {
-        fb_var_screeninfo var = ctx->var;
-        var.xoffset = 0;
-        var.yoffset = ctx->back * ctx->var.yres;
-        var.activate = FB_ACTIVATE_VBL;
-        if (ioctl(ctx->fd, FBIOPAN_DISPLAY, &var) < 0) {
-            const int err = -errno;
-            ALOGE("switching the picture failed: %s", strerror(-err));
-            return err;
-        }
-        ctx->back ^= 1;
-    }
-    return 0;
+    return show_back(ctx);
 }
 
 static int fb_set_swap_interval(framebuffer_device_t*, int interval) {
@@ -138,6 +155,8 @@ int fb_device_open(const hw_module_t* module, hw_device_t** device) {
     dev.common.close = fb_close;
     dev.setSwapInterval = fb_set_swap_interval;
     dev.post = fb_post;
+    dev.reserved_proc[0] = reinterpret_cast<void*>(fb_set_see_through);
+    dev.reserved_proc[1] = reinterpret_cast<void*>(fb_clear);
     const_cast<uint32_t&>(dev.width) = ctx->var.xres;
     const_cast<uint32_t&>(dev.height) = ctx->var.yres;
     const_cast<int&>(dev.stride) = ctx->fix.line_length / 4;

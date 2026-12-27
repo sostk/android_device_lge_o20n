@@ -21,6 +21,8 @@ struct private_handle_t : public native_handle {
     int stride;  // pixels
     int size;    // bytes
     int cached;
+    int usage;
+    int id;  // of this buffer, not used again for a long time
     uint64_t base __attribute__((aligned(8)));  // address in this process, 0 when not mapped
 
     static constexpr int numIntsExpected();

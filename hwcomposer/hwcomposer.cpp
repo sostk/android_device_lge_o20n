@@ -1,0 +1,251 @@
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+// Android's composer for simple screens (HWC2OnFbAdapter: the GPU draws everything into one picture), and with
+// androidboot.o20n.direct_video=1 one video that the display hardware puts behind it.
+//
+#define LOG_TAG "hwcomposer.o20n"
+#include "Composer.h"
+
+#include <cutils/properties.h>
+#include <errno.h>
+#include <hardware/fb.h>
+#include <hardware/gralloc.h>
+#include <hwc2onfbadapter/HWC2OnFbAdapter.h>
+#include <log/log.h>
+#include <string.h>
+#include <sync/sync.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include <map>
+#include <memory>
+
+#include "../gralloc/gralloc_priv.h"
+#include "VideoPlane.h"
+
+using android::HWC2OnFbAdapter;
+
+namespace {
+
+struct Layer {
+    int32_t asked = HWC2_COMPOSITION_INVALID;    // how SurfaceFlinger wants it drawn
+    int32_t transform = 0;
+    float alpha = 1;
+    hwc_frect_t crop = {};
+    hwc_rect_t frame = {};
+    int bufferWidth = 0, bufferHeight = 0;
+    VideoTicket* ticket = nullptr;    // the start of the buffer, when that is a video picture
+
+    void forget() {
+        if (ticket) munmap(ticket, 4096);
+        ticket = nullptr;
+    }
+};
+
+class Composer : public HWC2OnFbAdapter {
+public:
+    explicit Composer(framebuffer_device_t* fb)
+        : HWC2OnFbAdapter(fb), mFb(fb), mPlane(fb->width, fb->height),
+          mDirect(property_get_bool("ro.boot.o20n.direct_video", false)) {
+        mBase = hwc2_device::getFunction;
+        hwc2_device::getFunction = function;
+        if (mDirect) ALOGI("videos go to the screen without a copy");
+    }
+
+private:
+    static Composer& of(hwc2_device_t* d) { return static_cast<Composer&>(HWC2OnFbAdapter::cast(d)); }
+    template <typename PFN>
+    PFN base(int32_t what) { return reinterpret_cast<PFN>(mBase(this, what)); }
+    Layer* find(hwc2_layer_t l) {
+        auto i = mLayers.find(l);
+        return i == mLayers.end() ? nullptr : &i->second;
+    }
+
+    static int32_t destroyLayer(hwc2_device_t* d, hwc2_display_t display, hwc2_layer_t l) {
+        Composer& c = of(d);
+        if (Layer* a = c.find(l)) a->forget();
+        c.mLayers.erase(l);
+        if (c.mVideo == l) c.mVideo = 0;
+        return c.base<HWC2_PFN_DESTROY_LAYER>(HWC2_FUNCTION_DESTROY_LAYER)(d, display, l);
+    }
+
+    static int32_t setBuffer(hwc2_device_t* d, hwc2_display_t display, hwc2_layer_t l, buffer_handle_t buffer, int32_t fence) {
+        Composer& c = of(d);
+        // waits for the fence
+        const int32_t r = c.base<HWC2_PFN_SET_LAYER_BUFFER>(HWC2_FUNCTION_SET_LAYER_BUFFER)(d, display, l, buffer, fence);
+        if (r != HWC2_ERROR_NONE) return r;
+        Layer& a = c.mLayers[l];
+        a.forget();
+        const auto* h = private_handle_t::from(buffer);
+        if (!h || h->format != HAL_PIXEL_FORMAT_YV12 || h->size < 4096) return r;
+        void* p = mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, h->fd, 0);
+        if (p == MAP_FAILED) return r;
+        a.ticket = static_cast<VideoTicket*>(p);
+        a.bufferWidth = h->width;
+        a.bufferHeight = h->height;
+        if (!a.ticket->valid()) a.forget();    // a normal picture
+        return r;
+    }
+
+    static int32_t setType(hwc2_device_t* d, hwc2_display_t display, hwc2_layer_t l, int32_t type) {
+        Composer& c = of(d);
+        c.mLayers[l].asked = type;
+        return c.base<HWC2_PFN_SET_LAYER_COMPOSITION_TYPE>(HWC2_FUNCTION_SET_LAYER_COMPOSITION_TYPE)(d, display, l, type);
+    }
+    static int32_t setAlpha(hwc2_device_t* d, hwc2_display_t display, hwc2_layer_t l, float v) {
+        Composer& c = of(d);
+        c.mLayers[l].alpha = v;
+        return c.base<HWC2_PFN_SET_LAYER_PLANE_ALPHA>(HWC2_FUNCTION_SET_LAYER_PLANE_ALPHA)(d, display, l, v);
+    }
+    static int32_t setFrame(hwc2_device_t* d, hwc2_display_t display, hwc2_layer_t l, hwc_rect_t v) {
+        Composer& c = of(d);
+        c.mLayers[l].frame = v;
+        return c.base<HWC2_PFN_SET_LAYER_DISPLAY_FRAME>(HWC2_FUNCTION_SET_LAYER_DISPLAY_FRAME)(d, display, l, v);
+    }
+    static int32_t setCrop(hwc2_device_t* d, hwc2_display_t display, hwc2_layer_t l, hwc_frect_t v) {
+        Composer& c = of(d);
+        c.mLayers[l].crop = v;
+        return c.base<HWC2_PFN_SET_LAYER_SOURCE_CROP>(HWC2_FUNCTION_SET_LAYER_SOURCE_CROP)(d, display, l, v);
+    }
+    static int32_t setTransform(hwc2_device_t* d, hwc2_display_t display, hwc2_layer_t l, int32_t v) {
+        Composer& c = of(d);
+        c.mLayers[l].transform = v;
+        return c.base<HWC2_PFN_SET_LAYER_TRANSFORM>(HWC2_FUNCTION_SET_LAYER_TRANSFORM)(d, display, l, v);
+    }
+
+    static int32_t validate(hwc2_device_t* d, hwc2_display_t display, uint32_t* types, uint32_t* requests) {
+        Composer& c = of(d);
+        // the plane can show one video, not turned and not see-through. Everything else is drawn by the GPU
+        c.mVideo = 0;
+        int videos = 0;
+        c.mDrawn = 0;
+        for (auto& [id, a] : c.mLayers) {
+            if (!c.mDirect || !a.ticket) continue;
+            videos++;
+            if (a.asked == HWC2_COMPOSITION_DEVICE && !a.transform && a.alpha >= 1) c.mVideo = id;
+        }
+        if (videos > 1) c.mVideo = 0;
+        for (auto& [id, a] : c.mLayers) {
+            if (id != c.mVideo) c.mDrawn++;
+            c.markLayerDirty(id, id != c.mVideo && a.asked != HWC2_COMPOSITION_CLIENT);
+        }
+        const int32_t r = c.base<HWC2_PFN_VALIDATE_DISPLAY>(HWC2_FUNCTION_VALIDATE_DISPLAY)(d, display, types, requests);
+        if (c.mVideo) *requests = 1;
+        return r;
+    }
+
+    // from now on these are drawn by the GPU, until SurfaceFlinger asks again
+    static int32_t accept(hwc2_device_t* d, hwc2_display_t display) {
+        Composer& c = of(d);
+        const auto changed = c.getDirtyLayers();
+        const int32_t r = c.base<HWC2_PFN_ACCEPT_DISPLAY_CHANGES>(HWC2_FUNCTION_ACCEPT_DISPLAY_CHANGES)(d, display);
+        if (r != HWC2_ERROR_NONE) return r;
+        for (auto id : changed) if (Layer* a = c.find(id)) a->asked = HWC2_COMPOSITION_CLIENT;
+        return r;
+    }
+
+    // what is drawn below the video must not cover it
+    static int32_t getRequests(hwc2_device_t* d, hwc2_display_t display, int32_t* requests, uint32_t* count, hwc2_layer_t* layers, int32_t* what) {
+        Composer& c = of(d);
+        const uint32_t room = *count;
+        const int32_t r = c.base<HWC2_PFN_GET_DISPLAY_REQUESTS>(HWC2_FUNCTION_GET_DISPLAY_REQUESTS)(d, display, requests, count, layers, what);
+        if (r != HWC2_ERROR_NONE || !c.mVideo) return r;
+        if (layers && what) {
+            if (!room) return r;
+            layers[0] = c.mVideo;
+            what[0] = HWC2_LAYER_REQUEST_CLEAR_CLIENT_TARGET;
+        }
+        *count = 1;
+        return r;
+    }
+
+    static int32_t setTarget(hwc2_device_t* d, hwc2_display_t display, buffer_handle_t b, int32_t fence, int32_t space, hwc_region_t damage) {
+        Composer& c = of(d);
+        c.mDrawnNew = true;
+        return c.base<HWC2_PFN_SET_CLIENT_TARGET>(HWC2_FUNCTION_SET_CLIENT_TARGET)(d, display, b, fence, space, damage);
+    }
+
+    static int32_t present(hwc2_device_t* d, hwc2_display_t display, int32_t* fence) {
+        Composer& c = of(d);
+        if (!c.mDirect) return c.base<HWC2_PFN_PRESENT_DISPLAY>(HWC2_FUNCTION_PRESENT_DISPLAY)(d, display, fence);
+        if (c.getState() != State::VALIDATED) return HWC2_ERROR_NOT_VALIDATED;
+        *fence = -1;
+
+        bool video = false;
+        Layer* a = c.mVideo ? c.find(c.mVideo) : nullptr;
+        if (a && a->ticket) {
+            const VideoTicket t = *a->ticket;    // the owner of the buffer could change it meanwhile
+            const float w = a->bufferWidth, h = a->bufferHeight;
+            if (t.valid() && w > 0 && h > 0) {
+                // the crop is in pixels of the small buffer, and that is a bit wider than its picture
+                const float pw = c.pictureWidth(t, w), ph = h;
+                const hwc_frect_t from = {a->crop.left / pw, a->crop.top / ph, a->crop.right / pw, a->crop.bottom / ph};
+                video = c.mPlane.show(t, from, a->frame);
+                if (video) __atomic_store_n(&a->ticket->state, VideoTicket::kShown, __ATOMIC_RELEASE);
+            }
+        }
+        if (!video) c.mPlane.hide();
+        auto seeThrough = reinterpret_cast<fb_set_see_through_t>(c.mFb->reserved_proc[0]);
+        auto clear = reinterpret_cast<fb_clear_t>(c.mFb->reserved_proc[1]);
+        seeThrough(c.mFb, video);
+        if (video && !c.mDrawn) {
+            if (!c.mCleared) clear(c.mFb);
+            c.mCleared = true;
+        } else if (c.mDrawnNew || c.mCleared || video != c.mWasVideo) {    // the same menus again: nothing to do
+            c.postBuffer();
+            c.mCleared = false;
+        }
+        c.mDrawnNew = false;
+        c.mWasVideo = video;
+        return HWC2_ERROR_NONE;
+    }
+
+    // the decoder makes the buffer's width a multiple of 16, see C2LgVideoDec
+    static float pictureWidth(const VideoTicket& t, float bufferWidth) {
+        const int w = ticketPicture(t.shownWidth(), t.shownWidth());
+        return w > 0 && w <= bufferWidth ? w : bufferWidth;
+    }
+
+    static hwc2_function_pointer_t function(hwc2_device_t* d, int32_t what) {
+        auto fp = [](auto f) { return reinterpret_cast<hwc2_function_pointer_t>(f); };
+        switch (what) {
+            case HWC2_FUNCTION_DESTROY_LAYER: return fp(destroyLayer);
+            case HWC2_FUNCTION_SET_LAYER_BUFFER: return fp(setBuffer);
+            case HWC2_FUNCTION_SET_LAYER_COMPOSITION_TYPE: return fp(setType);
+            case HWC2_FUNCTION_SET_LAYER_PLANE_ALPHA: return fp(setAlpha);
+            case HWC2_FUNCTION_SET_LAYER_DISPLAY_FRAME: return fp(setFrame);
+            case HWC2_FUNCTION_SET_LAYER_SOURCE_CROP: return fp(setCrop);
+            case HWC2_FUNCTION_SET_LAYER_TRANSFORM: return fp(setTransform);
+            case HWC2_FUNCTION_SET_CLIENT_TARGET: return fp(setTarget);
+            case HWC2_FUNCTION_ACCEPT_DISPLAY_CHANGES: return fp(accept);
+            case HWC2_FUNCTION_GET_DISPLAY_REQUESTS: return fp(getRequests);
+            case HWC2_FUNCTION_VALIDATE_DISPLAY: return fp(validate);
+            case HWC2_FUNCTION_PRESENT_DISPLAY: return fp(present);
+            default: return of(d).mBase(d, what);
+        }
+    }
+
+    framebuffer_device_t* const mFb;
+    VideoPlane mPlane;
+    const bool mDirect;
+    hwc2_function_pointer_t (*mBase)(hwc2_device_t*, int32_t);
+    std::map<hwc2_layer_t, Layer> mLayers;
+    hwc2_layer_t mVideo = 0;    // on the video plane, 0: none
+    int mDrawn = 0;             // layers that the GPU draws
+    bool mDrawnNew = false, mCleared = false, mWasVideo = false;
+};
+
+}  // namespace
+
+hwc2_device* openScreen() {
+    const hw_module_t* gralloc;
+    framebuffer_device_t* fb;
+    int e = hw_get_module(GRALLOC_HARDWARE_MODULE_ID, &gralloc);
+    if (!e) e = framebuffer_open(gralloc, &fb);
+    if (e) {
+        ALOGE("no screen: %s", strerror(-e));
+        return nullptr;
+    }
+    return new Composer(fb);
+}

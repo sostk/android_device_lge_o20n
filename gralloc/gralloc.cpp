@@ -11,6 +11,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <mutex>
 
 #include "gralloc_priv.h"
@@ -117,6 +118,9 @@ static int gralloc_alloc(alloc_device_t*, int width, int height, int format, int
     h->stride = stride;
     h->size = size;
     h->cached = cached;
+    h->usage = usage;
+    static std::atomic<int> nextId{0};
+    h->id = ++nextId;
     h->base = 0;
     *outHandle = h;
     *outStride = stride;
