@@ -18,7 +18,7 @@
 
 namespace android {
 
-// H.264, HEVC, VP9 and AV1 in LG's video decoder. The pictures are copied into Android's buffers, or go
+// H.264, HEVC, VP9, AV1, MPEG-2 and MPEG-4 in LG's video decoder. The pictures are copied into Android's buffers, or go
 // straight to the screen (DirectOut.h)
 class C2LgVideoDec : public SimpleC2Component {
 public:
@@ -56,7 +56,7 @@ private:
     const o20n::Codec mCodec;
     std::shared_ptr<IntfImpl> mIntf;
     o20n::HwDecoder mDecoder;
-    const bool mDirect = mCodec != o20n::Codec::AVC && o20n::DirectOut::wanted();
+    const bool mDirect = mCodec != o20n::Codec::AVC && !isMpeg(mCodec) && o20n::DirectOut::wanted();
     o20n::DirectOut mDirectOut;
     std::atomic<bool> mCopyOnly = false;    // the app wants to read or draw the pictures
     std::vector<uint8_t> mConfig;    // SPS and PPS (and VPS), sent again with the first picture after every start of the decoder

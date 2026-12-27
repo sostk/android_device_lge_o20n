@@ -42,5 +42,24 @@
             <Limit name="concurrent-instances" max="1" />
             <Feature name="adaptive-playback" />
         </MediaCodec>
+        <!-- not tested yet, only there with androidboot.o20n.mpeg=1 -->
+        <MediaCodec name="c2.lge.mpeg2.decoder" type="video/mpeg2">
+            <Limit name="size" min="64x64" max="1920x1088" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-489600" />
+            <Limit name="bitrate" range="1-80000000" />
+            <Limit name="concurrent-instances" max="1" />
+            <Feature name="adaptive-playback" />
+        </MediaCodec>
+        <MediaCodec name="c2.lge.mpeg4.decoder" type="video/mp4v-es">
+            <Limit name="size" min="64x64" max="1920x1088" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-489600" />
+            <Limit name="bitrate" range="1-80000000" />
+            <Limit name="concurrent-instances" max="1" />
+            <Feature name="adaptive-playback" />
+        </MediaCodec>
     </Decoders>
 </MediaCodecs>

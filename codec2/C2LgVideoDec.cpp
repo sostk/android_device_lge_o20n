@@ -155,6 +155,36 @@ public:
                     })
                     .withSetter(ProfileLevelSetter, mSize)
                     .build());
+        } else if (codec == o20n::Codec::MPEG2) {
+            addParameter(
+                    DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
+                    .withDefault(new C2StreamProfileLevelInfo::input(0u,
+                            C2Config::PROFILE_MP2V_MAIN, C2Config::LEVEL_MP2V_HIGH))
+                    .withFields({
+                        C2F(mProfileLevel, profile).oneOf({
+                                C2Config::PROFILE_MP2V_SIMPLE, C2Config::PROFILE_MP2V_MAIN}),
+                        C2F(mProfileLevel, level).oneOf({
+                                C2Config::LEVEL_MP2V_LOW, C2Config::LEVEL_MP2V_MAIN,
+                                C2Config::LEVEL_MP2V_HIGH_1440, C2Config::LEVEL_MP2V_HIGH})
+                    })
+                    .withSetter(ProfileLevelSetter, mSize)
+                    .build());
+        } else if (codec == o20n::Codec::MPEG4) {
+            addParameter(
+                    DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
+                    .withDefault(new C2StreamProfileLevelInfo::input(0u,
+                            C2Config::PROFILE_MP4V_ADVANCED_SIMPLE, C2Config::LEVEL_MP4V_5))
+                    .withFields({
+                        C2F(mProfileLevel, profile).oneOf({
+                                C2Config::PROFILE_MP4V_SIMPLE, C2Config::PROFILE_MP4V_ADVANCED_SIMPLE}),
+                        C2F(mProfileLevel, level).oneOf({
+                                C2Config::LEVEL_MP4V_0, C2Config::LEVEL_MP4V_0B, C2Config::LEVEL_MP4V_1,
+                                C2Config::LEVEL_MP4V_2, C2Config::LEVEL_MP4V_3, C2Config::LEVEL_MP4V_3B,
+                                C2Config::LEVEL_MP4V_4, C2Config::LEVEL_MP4V_4A, C2Config::LEVEL_MP4V_5,
+                                C2Config::LEVEL_MP4V_6})
+                    })
+                    .withSetter(ProfileLevelSetter, mSize)
+                    .build());
         } else {
             addParameter(
                     DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)

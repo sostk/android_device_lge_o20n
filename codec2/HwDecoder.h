@@ -15,7 +15,9 @@
 
 namespace o20n {
 
-enum class Codec { AVC, HEVC, VP9, AV1 };
+enum class Codec { AVC, HEVC, VP9, AV1, MPEG2, MPEG4 };
+inline bool isMpeg(Codec c) { return c == Codec::MPEG2 || c == Codec::MPEG4; }
+bool codecWanted(Codec c);    // MPEG-2 and MPEG-4 are not tested yet: only with androidboot.o20n.mpeg=1, or =raster for unpacked pictures
 
 struct Picture {
     uint64_t index;        // what feed() got with the data of this picture
@@ -49,7 +51,7 @@ private:
     bool openScaler();
     const uint8_t* cached(unsigned int phys, size_t size);
 
-    HwScaler mScaler;    // all but H.264, those pictures are packed
+    HwScaler mScaler;    // all but H.264, those pictures are packed (MPEG: see codecWanted)
     bool mPacked = false;
     OnPicture mOnPicture;
     OnRaw mOnRaw;

@@ -35,6 +35,8 @@ Android TV (LineageOS 22.2, Android 15) for the LG OLED C1 from 2021, LG's platf
 
 `androidboot.o20n.direct_video=1` shows the pictures without a copy and in real 4K. Not tried on the TV yet.
 
+MPEG-2 (with MPEG-1) and MPEG-4 are decoded by Android's own software. `androidboot.o20n.mpeg=1` adds the TV's decoder for them, `androidboot.o20n.mpeg=raster` the same with pictures the processor can read directly. Not tried on the TV yet.
+
 ## Patches
 
 Changes to Android itself are in `patches/`, the name starts with the folder they belong to:

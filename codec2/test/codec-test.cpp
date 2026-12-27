@@ -5,6 +5,8 @@
 // MediaCodec. One line per picture: number, time, checksum of the picture as NV12, like "ffmpeg -pix_fmt nv12 -f framecrc".
 // With a file of such checksums it says how many are right. "speed": no checksums, they take longer than the decoder.
 // VP9 and AV1 come from an IVF file and go in as an app reads them from a video file: with "csd-0", AV1 without temporal delimiters.
+// MPEG-2 and MPEG-4: .m2v and .m4v, the headers in front of the first picture go in as "csd-0". Their decoders may round differently,
+// so no checksums: SAVEALL=<file> writes all pictures as NV12, to compare on the PC.
 // With a flush: after n pictures everything is thrown away and the file starts again, like a jump in a video.
 //
 #include <stdint.h>
@@ -29,6 +31,18 @@ struct Image {
     struct { uint32_t offset; int32_t colInc, rowInc; uint32_t horiz, vert; } plane[4];
 };
 
+// a picture ends where the next one, or the headers in front of it, start. *head: where the first picture starts
+static size_t mpegNext(const std::vector<uint8_t>& es, size_t at, bool four, size_t* head) {
+    bool picture = false;
+    for (size_t k = at; k + 4 <= es.size(); k++) {
+        if (es[k] || es[k + 1] || es[k + 2] != 1) continue;
+        const int x = es[k + 3];
+        if (picture && (four ? x == 0xb6 || x == 0xb0 || x == 0xb3 || x == 0xb5 || x < 0x30 : x == 0 || x == 0xb3 || x == 0xb8)) return k;
+        if (!picture && x == (four ? 0xb6 : 0)) { picture = true; *head = k; }
+    }
+    return es.size();
+}
+
 int main(int c, char** v) {
     if (c < 5) { fprintf(stderr, "usage: codec-test <codec> <file.264> <width> <height> [checksums]\n"); return 2; }
     std::ifstream in(v[2], std::ios::binary);
@@ -37,7 +51,8 @@ int main(int c, char** v) {
     const bool speed = c > 5 && !strcmp(v[5], "speed");
     const bool hevc = strstr(v[1], "hevc");
     const bool vp9 = strstr(v[1], "vp9"), av1 = strstr(v[1], "av1"), ivf = vp9 || av1;
-    const size_t begin = ivf ? 32 : 0;
+    const bool mpeg2 = strstr(v[1], "mpeg2"), mpeg4 = strstr(v[1], "mpeg4"), mpeg = mpeg2 || mpeg4;
+    size_t begin = ivf ? 32 : 0;
     if (es.size() < begin + 12) { printf("no stream\n"); return 2; }
     int flushAt = c > 6 ? atoi(v[6]) : 0;
     if (c > 5 && !speed) for (std::ifstream f(v[5]); f;) { std::string s; if (std::getline(f, s) && !s.empty()) want.push_back(strtoul(s.c_str(), nullptr, 16)); }
@@ -46,10 +61,16 @@ int main(int c, char** v) {
     AMediaCodec* codec = AMediaCodec_createCodecByName(v[1]);
     if (!codec) { printf("no codec %s\n", v[1]); return 1; }
     AMediaFormat* format = AMediaFormat_new();
-    AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, vp9 ? "video/x-vnd.on2.vp9" : av1 ? "video/av01" : hevc ? "video/hevc" : "video/avc");
+    AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, mpeg2 ? "video/mpeg2" : mpeg4 ? "video/mp4v-es" : vp9 ? "video/x-vnd.on2.vp9" : av1 ? "video/av01" : hevc ? "video/hevc" : "video/avc");
     static const uint8_t csdVp9[] = {1, 1, 0, 2, 1, 41, 3, 1, 8, 4, 1, 1}, csdAv1[] = {0x81, 0x09, 0x0c, 0};    // profile, level, bits, colors
     if (vp9) AMediaFormat_setBuffer(format, "csd-0", csdVp9, sizeof(csdVp9));
     if (av1) AMediaFormat_setBuffer(format, "csd-0", csdAv1, sizeof(csdAv1));
+    if (mpeg) {
+        size_t head = 0;
+        mpegNext(es, 0, mpeg4, &head);
+        AMediaFormat_setBuffer(format, "csd-0", es.data(), head);
+        if (mpeg4) begin = head;    // MP4 files have the headers only there, MPEG-2 has them in the stream as well
+    }
     AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, atoi(v[3]));
     AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, atoi(v[4]));
     AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_COLOR_FORMAT, 0x7f420888);    // YUV420Flexible
@@ -76,8 +97,9 @@ int main(int c, char** v) {
                 if (!len || next > es.size()) { printf("broken IVF file\n"); break; }
                 if (av1 && len > 2 && es[at] == 0x12 && !es[at + 1]) at += 2;
             }
+            else if (mpeg) { size_t head; next = mpegNext(es, at, mpeg4, &head); }
             else while (next + 5 < es.size() && !(!es[next] && !es[next + 1] && !es[next + 2] && es[next + 3] == 1 && (hevc ? es[next + 4] >> 1 == 35 : (es[next + 4] & 31) == 9))) next++;
-            if (!ivf && next + 5 >= es.size()) next = es.size();
+            if (!ivf && !mpeg && next + 5 >= es.size()) next = es.size();
             const size_t n = next - at;
             if (n > room) { printf("input buffer too small\n"); break; }
             memcpy(to, es.data() + at, n);
@@ -110,6 +132,12 @@ int main(int c, char** v) {
             if (!readable) { printf("picture %d cannot be read: %u planes, %dx%d, %zu bytes\n", got, m.planes, w, h, size); }
             else if (!speed) {
                 p += info.offset;
+                if (getenv("SAVEALL")) if (FILE* s = fopen(getenv("SAVEALL"), got ? "ab" : "wb")) {
+                    std::vector<uint8_t> row(w);
+                    for (int y = 0; y < h; y++) { for (int x = 0; x < w; x++) row[x] = p[m.plane[0].offset + (size_t)y * m.plane[0].rowInc + x * m.plane[0].colInc]; fwrite(row.data(), 1, w, s); }
+                    for (int y = 0; y < h / 2; y++) { for (int x = 0; x < w; x++) { const auto& q = m.plane[1 + (x & 1)]; row[x] = p[q.offset + (size_t)y * q.rowInc + x / 2 * q.colInc]; } fwrite(row.data(), 1, w, s); }
+                    fclose(s);
+                }
                 for (int y = 0; y < h; y++) adler(p + m.plane[0].offset + (size_t)y * m.plane[0].rowInc, w, m.plane[0].colInc, a, b);
                 chroma.resize(w);
                 for (int y = 0; y < h / 2; y++) {

@@ -8,6 +8,7 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <cutils/properties.h>
 #include <log/log.h>
 
 #include "HwDecoder.h"
@@ -35,6 +36,8 @@ LX_VDEC_CODEC_T chipCodec(Codec c) {
         case Codec::HEVC: return LX_VDEC_CODEC_HEVC;
         case Codec::VP9: return LX_VDEC_CODEC_VP9;
         case Codec::AV1: return LX_VDEC_CODEC_AV1;
+        case Codec::MPEG2: return LX_VDEC_CODEC_MPEG2_HP;    // MPEG-1 as well
+        case Codec::MPEG4: return LX_VDEC_CODEC_MPEG4_ASP;
     }
 }
 
@@ -43,7 +46,15 @@ int call(int fd, const char* name, unsigned long cmd, unsigned long arg) {
     if (r < 0) ALOGE("%s: %s", name, strerror(errno));
     return r;
 }
+
+bool mpegRaster() {
+    char v[PROPERTY_VALUE_MAX];
+    property_get("ro.boot.o20n.mpeg", v, "");
+    return !strcmp(v, "raster");
+}
 }  // namespace
+
+bool codecWanted(Codec c) { return !isMpeg(c) || mpegRaster() || property_get_bool("ro.boot.o20n.mpeg", false); }
 
 bool HwDecoder::openScaler() {
     return mScaler.open([this](const HwScaler::Result& r) {
@@ -56,7 +67,7 @@ bool HwDecoder::open(Codec codec, OnPicture onPicture, OnEnd onEnd, OnRaw onRaw)
     mOnPicture = std::move(onPicture);
     mOnEnd = std::move(onEnd);
     mOnRaw = std::move(onRaw);
-    mPacked = codec != Codec::AVC;
+    mPacked = codec != Codec::AVC && !(isMpeg(codec) && mpegRaster());
     mStop = false;
 
     mFd = ::open("/dev/vdec", O_RDWR | O_CLOEXEC);

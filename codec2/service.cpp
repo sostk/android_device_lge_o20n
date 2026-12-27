@@ -80,6 +80,7 @@ public:
             listComponents() override {
         std::vector<std::shared_ptr<const C2Component::Traits>> all;
         for (const android::LgCodec& c : android::kLgCodecs) {
+            if (!o20n::codecWanted(c.codec)) continue;
             auto traits = std::make_shared<C2Component::Traits>();
             traits->name = c.name;
             traits->domain = C2Component::DOMAIN_VIDEO;
@@ -128,6 +129,7 @@ public:
 private:
     static bool find(const C2String& name, o20n::Codec* codec) {
         for (const android::LgCodec& c : android::kLgCodecs) {
+            if (!o20n::codecWanted(c.codec)) continue;
             if (name == c.name) { *codec = c.codec; return true; }
         }
         return false;

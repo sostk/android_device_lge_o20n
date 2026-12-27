@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 
-// H.264, HEVC, VP9 and AV1 in the TV's own video decoder, for Android's Codec2
+// H.264, HEVC, VP9, AV1, MPEG-2 and MPEG-4 in the TV's own video decoder, for Android's Codec2
 cc_binary {
     name: "android.hardware.media.c2-service.o20n",
     relative_install_path: "hw",
