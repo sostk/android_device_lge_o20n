@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Android's composer for simple screens (HWC2OnFbAdapter: the GPU draws everything into one picture), and with
-// androidboot.o20n.direct_video=1 one video that the display hardware puts behind it.
+// androidboot.o20n.direct_video=1 one video that the display hardware puts behind it. An HDMI input always goes that way.
 //
 #define LOG_TAG "hwcomposer.o20n"
 #include "Composer.h"
 
+#include <algorithm>
 #include <cutils/properties.h>
 #include <errno.h>
 #include <hardware/fb.h>
@@ -22,7 +23,9 @@
 #include <memory>
 
 #include "../gralloc/gralloc_priv.h"
+#include "../hdmi/input_handle.h"
 #include "BurnInProtection.h"
+#include "HdmiInput.h"
 #include "VideoPlane.h"
 
 using android::HWC2OnFbAdapter;
@@ -36,6 +39,7 @@ struct Layer {
     hwc_frect_t crop = {};
     hwc_rect_t frame = {};
     int bufferWidth = 0, bufferHeight = 0;
+    int input = 0;                    // HDMI port, when that is an HDMI input
     VideoTicket* ticket = nullptr;    // the start of the buffer, when that is a video picture
 
     void forget() {
@@ -47,10 +51,12 @@ struct Layer {
 class Composer : public HWC2OnFbAdapter {
 public:
     explicit Composer(framebuffer_device_t* fb)
-        : HWC2OnFbAdapter(fb), mFb(fb), mPlane(fb->width, fb->height),
+        : HWC2OnFbAdapter(fb), mFb(fb), mPlane(fb->width, fb->height), mInput(fb->width, fb->height),
           mDirect(property_get_bool("ro.boot.o20n.direct_video", false)) {
         mBase = hwc2_device::getFunction;
         hwc2_device::getFunction = function;
+        mBaseCapabilities = hwc2_device::getCapabilities;
+        hwc2_device::getCapabilities = capabilities;
         if (mDirect) ALOGI("videos go to the screen without a copy");
     }
 
@@ -78,6 +84,7 @@ private:
         if (r != HWC2_ERROR_NONE) return r;
         Layer& a = c.mLayers[l];
         a.forget();
+        a.input = 0;
         const auto* h = private_handle_t::from(buffer);
         if (!h || h->format != HAL_PIXEL_FORMAT_YV12 || h->size < 4096) return r;
         void* p = mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, h->fd, 0);
@@ -87,6 +94,14 @@ private:
         a.bufferHeight = h->height;
         if (!a.ticket->valid()) a.forget();    // a normal picture
         return r;
+    }
+
+    static int32_t setStream(hwc2_device_t* d, hwc2_display_t display, hwc2_layer_t l, buffer_handle_t stream) {
+        Composer& c = of(d);
+        Layer& a = c.mLayers[l];
+        a.forget();
+        a.input = inputPort(stream);
+        return c.base<HWC2_PFN_SET_LAYER_SIDEBAND_STREAM>(HWC2_FUNCTION_SET_LAYER_SIDEBAND_STREAM)(d, display, l, stream);
     }
 
     static int32_t setType(hwc2_device_t* d, hwc2_display_t display, hwc2_layer_t l, int32_t type) {
@@ -122,9 +137,9 @@ private:
         int videos = 0;
         c.mDrawn = 0;
         for (auto& [id, a] : c.mLayers) {
-            if (!c.mDirect || !a.ticket) continue;
+            if (!a.input && (!c.mDirect || !a.ticket)) continue;
             videos++;
-            if (a.asked == HWC2_COMPOSITION_DEVICE && !a.transform && a.alpha >= 1) c.mVideo = id;
+            if (a.asked == (a.input ? HWC2_COMPOSITION_SIDEBAND : HWC2_COMPOSITION_DEVICE) && !a.transform && a.alpha >= 1) c.mVideo = id;
         }
         if (videos > 1) c.mVideo = 0;
         for (auto& [id, a] : c.mLayers) {
@@ -169,7 +184,8 @@ private:
 
     static int32_t present(hwc2_device_t* d, hwc2_display_t display, int32_t* fence) {
         Composer& c = of(d);
-        if (!c.mDirect) {
+        Layer* a = c.mVideo ? c.find(c.mVideo) : nullptr;
+        if (!c.mDirect && !a && !c.mWasVideo && !c.mCleared) {
             const int32_t r = c.base<HWC2_PFN_PRESENT_DISPLAY>(HWC2_FUNCTION_PRESENT_DISPLAY)(d, display, fence);
             if (r == HWC2_ERROR_NONE) c.mProtection.shown();
             return r;
@@ -178,7 +194,8 @@ private:
         *fence = -1;
 
         bool video = false;
-        Layer* a = c.mVideo ? c.find(c.mVideo) : nullptr;
+        const bool input = a && a->input;
+        if (!input) c.mInput.hide();
         if (a && a->ticket) {
             const VideoTicket t = *a->ticket;    // the owner of the buffer could change it meanwhile
             const float w = a->bufferWidth, h = a->bufferHeight;
@@ -191,6 +208,7 @@ private:
             }
         }
         if (!video) c.mPlane.hide();
+        if (input) video = c.mInput.show(a->input, a->frame);
         auto seeThrough = reinterpret_cast<fb_set_see_through_t>(c.mFb->reserved_proc[0]);
         auto clear = reinterpret_cast<fb_clear_t>(c.mFb->reserved_proc[1]);
         seeThrough(c.mFb, video);
@@ -213,11 +231,26 @@ private:
         return w > 0 && w <= bufferWidth ? w : bufferWidth;
     }
 
+    static void capabilities(hwc2_device_t* d, uint32_t* count, int32_t* what) {
+        Composer& c = of(d);
+        uint32_t base = 0;    // it doesn't say how many it writes
+        c.mBaseCapabilities(d, &base, nullptr);
+        if (!what) {
+            *count = base + 1;
+            return;
+        }
+        const uint32_t room = *count;
+        c.mBaseCapabilities(d, count, what);
+        if (room > base) what[base] = HWC2_CAPABILITY_SIDEBAND_STREAM;
+        *count = std::min(room, base + 1);
+    }
+
     static hwc2_function_pointer_t function(hwc2_device_t* d, int32_t what) {
         auto fp = [](auto f) { return reinterpret_cast<hwc2_function_pointer_t>(f); };
         switch (what) {
             case HWC2_FUNCTION_DESTROY_LAYER: return fp(destroyLayer);
             case HWC2_FUNCTION_SET_LAYER_BUFFER: return fp(setBuffer);
+            case HWC2_FUNCTION_SET_LAYER_SIDEBAND_STREAM: return fp(setStream);
             case HWC2_FUNCTION_SET_LAYER_COMPOSITION_TYPE: return fp(setType);
             case HWC2_FUNCTION_SET_LAYER_PLANE_ALPHA: return fp(setAlpha);
             case HWC2_FUNCTION_SET_LAYER_DISPLAY_FRAME: return fp(setFrame);
@@ -234,9 +267,11 @@ private:
 
     framebuffer_device_t* const mFb;
     VideoPlane mPlane;
+    HdmiInput mInput;
     BurnInProtection mProtection;
     const bool mDirect;
     hwc2_function_pointer_t (*mBase)(hwc2_device_t*, int32_t);
+    void (*mBaseCapabilities)(hwc2_device_t*, uint32_t*, int32_t*);
     std::map<hwc2_layer_t, Layer> mLayers;
     hwc2_layer_t mVideo = 0;    // on the video plane, 0: none
     int mDrawn = 0;             // layers that the GPU draws

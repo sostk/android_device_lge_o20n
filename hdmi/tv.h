@@ -61,6 +61,7 @@ class Tv {
 
     /* Called from the class's own thread. A new listener first hears about everything that is already connected. */
     void onHotplug(std::function<void(int port, bool connected)> f);
+    void onCable(std::function<void(int port, bool connected)> f); /* the same for a second listener */
     void onMessage(std::function<void(const uint8_t* message, size_t length)> f);
     void onEarc(std::function<void(Earc)> state, std::function<void(const std::vector<uint8_t>&)> capabilities);
 
@@ -79,10 +80,10 @@ class Tv {
 
     std::mutex mLock; /* everything below */
     bool mCecOn = true, mWakeup = true, mSystemControl = true, mEarcOn = false;
-    std::array<bool, kPorts + 1> mSeen{};
+    std::array<bool, kPorts + 1> mSeen{}, mSeenCable{};
     Earc mSeenEarc = Earc::IDLE;
     std::vector<uint8_t> mSeenCapabilities;
-    std::function<void(int, bool)> mHotplug;
+    std::function<void(int, bool)> mHotplug, mCable;
     std::function<void(const uint8_t*, size_t)> mMessage;
     std::function<void(Earc)> mEarcState;
     std::function<void(const std::vector<uint8_t>&)> mEarcCapabilities;

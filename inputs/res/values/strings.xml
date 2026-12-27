@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">HDMI inputs</string>
+    <string name="title">Inputs</string>
+    <string name="hdmi">HDMI %1$d</string>
+    <string name="connected">Connected</string>
+    <string name="not_connected">Nothing connected</string>
+    <string name="soundbar">Soundbar socket (ARC)</string>
+    <string name="unplugged">Nothing is connected to HDMI %1$d</string>
+    <string name="failed">The TV couldn\'t open HDMI %1$d</string>
+</resources>

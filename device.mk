@@ -79,6 +79,9 @@ PRODUCT_PACKAGES += MagicRemoteSettings MagicRemoteOverlay
 
 # picture and sound modes and values, in the settings under Display and sound
 PRODUCT_PACKAGES += PictureSoundSettings
+
+# HDMI inputs, opened with the INPUT button
+PRODUCT_PACKAGES += HdmiInputs
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.hdmi.cec.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.hdmi.cec.xml
 

@@ -1,0 +1,12 @@
+// The HDMI inputs: a TV input for Android (InputService) and the list and the picture for the INPUT button (InputActivity)
+android_app {
+    name: "HdmiInputs",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    sdk_version: "system_current",
+    certificate: "platform",
+    system_ext_specific: true,
+    dex_preopt: {
+        enabled: true,
+    },
+}

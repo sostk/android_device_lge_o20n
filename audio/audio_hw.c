@@ -3,6 +3,9 @@
  * apps there too) and connects that device to one of them with the same mixer controls as webOS:
  * linux/alsa-ext/alsa-ext-sndout.h in the kernel source describes them.
  *
+ * The sound of an HDMI input goes from the plug through the chip's own decoder to the same output, Android never has it: so
+ * Android's volume comes extra (from inputs/) and tone.h does nothing to it. alsa-ext-adec.h describes those controls.
+ *
  * The first sound takes about 3 seconds longer, the driver then loads the chip's firmware. When the path is ready, the
  * property vendor.o20n.sound tells init to switch the amplifiers on.
  *
@@ -11,8 +14,11 @@
 #define LOG_TAG "audio_hw_o20n"
 
 #include <errno.h>
+#include <math.h>
+#include <stdbool.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -40,8 +46,23 @@
 #define ARC 0x20 /* eARC too, "Sndout EARC OnOff" chooses */
 #define FROM_PCM 0x10 /* the port is then the number of the ALSA device */
 #define GAIN_0DB 0x800000
+#define FROM_DECODER 0x01
+#define DECODER 0
+#define DECODER_HDMI(port) (4 + (port)) /* ports count from 1 */
+#define FORMAT_PCM 0x01 /* the numbers of "Ahdmi Port AudioMode" are the same as those of "Adec Codec" */
+#define FORMAT_MPEG 0x20 /* after it come DTS, which the chip can't decode, and "no sound" */
+#define INPUT_KEY "o20n_input" /* from inputs/: HDMI port or 0, volume in hundredths of a dB below full or -1 */
+#define INPUT_LOOK_NS 80000000LL /* after a change of the sample rate the driver says "no sound" for 140 ms */
 #define TONE_KEY "o20n_tone" /* AudioManager.setParameters() from tuning/ */
 #define TONE_PROPERTY "persist.vendor.o20n.tone"
+
+struct o20n_input {
+    int port, volume; /* wanted */
+    int on; /* the port that plays, 0: none */
+    int format, set_volume;
+    int64_t look_at;
+    struct mixer* mixer; /* open as long as a port is wanted */
+};
 
 struct o20n_audio {
     struct audio_hw_device device;
@@ -49,6 +70,7 @@ struct o20n_audio {
     audio_devices_t wanted;
     audio_devices_t connected; /* AUDIO_DEVICE_NONE until the first sound */
     struct o20n_out* out;
+    struct o20n_input input;
     pthread_mutex_t tone_lock; /* not the big one: a write holds that until there is room */
     struct tone_settings tone;
 };
@@ -84,8 +106,88 @@ static int set(struct mixer* mixer, const char* name, const void* values, size_t
 }
 #define SET(name, ...) (ret = ret ? ret : set(mixer, name, (const long[]){__VA_ARGS__}, sizeof((const long[]){__VA_ARGS__}) / sizeof(long)))
 
+/* value: which one of the control's numbers */
+static int get(struct mixer* mixer, const char* name, unsigned int value) {
+    struct mixer_ctl* ctl = mixer_get_ctl_by_name(mixer, name);
+    return ctl ? mixer_ctl_get_value(ctl, value) : -ENODEV;
+}
+
 static int output_of(audio_devices_t device) {
     return device == AUDIO_DEVICE_OUT_HDMI_ARC || device == AUDIO_DEVICE_OUT_HDMI_EARC ? ARC : SPEAKERS;
+}
+
+static void input_stop(struct mixer* mixer, int output) {
+    int ret = 0;
+    /* each one, whatever the one before it said */
+    SET("Mute Input", FROM_DECODER, DECODER, 1), ret = 0;
+    SET("Sndout Disconnect", output, FROM_DECODER, DECODER), ret = 0;
+    SET("Adec Stop", DECODER), ret = 0;
+    SET("Adec Disconnect", DECODER), ret = 0;
+    SET("Adec Close", DECODER);
+}
+
+static int input_volume(struct mixer* mixer, int volume) {
+    int ret = 0;
+    if (volume >= 0) SET("Gain Input", FROM_DECODER, DECODER, lround(GAIN_0DB * pow(10, volume / -2000.0)));
+    SET("Mute Input", FROM_DECODER, DECODER, volume < 0);
+    return ret;
+}
+
+static int input_start(struct mixer* mixer, int port, int format, int volume, int output) {
+    int ret = 0;
+    SET("Adec Open", DECODER);
+    if (ret) return ret;
+    SET("Adec Connect", DECODER, DECODER_HDMI(port));
+    SET("Adec Codec", DECODER, format);
+    /* the volume first: nothing may be loud for a moment */
+    if (!ret) ret = input_volume(mixer, volume);
+    SET("Sndout Connect", output, FROM_DECODER, DECODER);
+    SET("Adec Start", DECODER);
+    if (ret) input_stop(mixer, output);
+    return ret;
+}
+
+static void input_off(struct o20n_audio* dev) {
+    struct o20n_input* in = &dev->input;
+    if (in->on && in->mixer) {
+        input_stop(in->mixer, output_of(dev->connected));
+        ALOGI("HDMI %d: sound off", in->on);
+    }
+    in->on = 0;
+}
+
+/* Follows what the app wants and what the device at the plug sends. Only while Android's own sound runs. */
+static void input_look(struct o20n_audio* dev) {
+    struct o20n_input* in = &dev->input;
+    char name[] = "Ahdmi Port0 AudioMode";
+    int format;
+    bool good;
+
+    if (!in->port) {
+        input_off(dev);
+        if (in->mixer) mixer_close(in->mixer);
+        in->mixer = NULL;
+        return;
+    }
+    if (now_ns() < in->look_at) return;
+    in->look_at = now_ns() + INPUT_LOOK_NS;
+    if (!in->mixer) in->mixer = mixer_open(CARD);
+    if (!in->mixer) return;
+    name[10] = '0' + in->port - 1;
+    format = get(in->mixer, name, 0);
+    good = format >= FORMAT_PCM && format <= FORMAT_MPEG;
+    if (in->on && (in->on != in->port || in->format != format)) input_off(dev);
+    if (!in->on && good) {
+        if (input_start(in->mixer, in->port, format, in->volume, output_of(dev->connected))) {
+            in->look_at = now_ns() + RETRY_SECONDS * 1000000000LL;
+            return;
+        }
+        in->on = in->port;
+        in->format = format;
+        in->set_volume = in->volume;
+        ALOGI("HDMI %d: sound on, format 0x%x", in->on, format);
+    }
+    if (in->on && in->set_volume != in->volume && !input_volume(in->mixer, in->volume)) in->set_volume = in->volume;
 }
 
 /* The chip must be running, that is, the ALSA device has been opened. */
@@ -96,6 +198,7 @@ static int connect_output(struct o20n_audio* dev) {
     struct mixer* mixer;
 
     if (dev->connected == dev->wanted) return 0;
+    input_off(dev); /* input_look() connects it to the new output */
     mixer = mixer_open(CARD);
     if (!mixer) {
         ALOGE("no mixer");
@@ -105,6 +208,11 @@ static int connect_output(struct o20n_audio* dev) {
     SET("Mute Output", SPEAKERS, 1);
     SET("Mute Output", HEADPHONES, 1);
     SET("Mute Output", ARC, 1);
+    /* the same for the sound of an HDMI input */
+    if (dev->connected == AUDIO_DEVICE_NONE && get(mixer, "Adec Open", DECODER * 2 + 1) > 0) {
+        input_stop(mixer, SPEAKERS);
+        SET("Sndout Disconnect", ARC, FROM_DECODER, DECODER), ret = 0;
+    }
     if (dev->connected != AUDIO_DEVICE_NONE && output_of(dev->connected) != output) {
         if (output == SPEAKERS) SET("Sndout ARC OnOff", 0);
         SET("Sndout Disconnect", output_of(dev->connected), FROM_PCM, DEVICE);
@@ -134,6 +242,7 @@ static int connect_output(struct o20n_audio* dev) {
 }
 
 static void out_stop(struct o20n_out* out) {
+    input_off(out->dev);
     if (out->pcm) pcm_close(out->pcm);
     out->pcm = NULL;
 }
@@ -195,6 +304,7 @@ static ssize_t out_write(struct audio_stream_out* stream, const void* buffer, si
         out_stop(out);
         ret = -EIO;
     }
+    if (!ret) input_look(out->dev);
     out->written += frames;
     pthread_mutex_unlock(&out->dev->lock);
     /* no sound, but Android's clock has to go on: videos follow it */
@@ -350,8 +460,8 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
     struct o20n_audio* dev = (struct o20n_audio*)device;
     struct str_parms* parms = str_parms_create_str(kvpairs);
     struct tone_settings tone;
-    char text[PROPERTY_VALUE_MAX];
-    int ret = 0;
+    char text[PROPERTY_VALUE_MAX], end;
+    int ret = 0, port, volume;
 
     if (!parms) return -ENOMEM;
     if (str_parms_get_str(parms, TONE_KEY, text, sizeof(text)) >= 0) {
@@ -362,6 +472,19 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
             property_set(TONE_PROPERTY, text); /* for the next start */
         } else {
             ALOGE("wrong sound settings \"%s\"", text);
+            ret = -EINVAL;
+        }
+    }
+    if (str_parms_get_str(parms, INPUT_KEY, text, sizeof(text)) >= 0) {
+        if (sscanf(text, "%d,%d%c", &port, &volume, &end) == 2 && port >= 0 && port <= 4 && volume >= -1 && volume <= 9600) {
+            pthread_mutex_lock(&dev->lock);
+            dev->input.port = port;
+            dev->input.volume = volume;
+            dev->input.look_at = 0;
+            if (dev->out && dev->out->pcm) input_look(dev);
+            pthread_mutex_unlock(&dev->lock);
+        } else {
+            ALOGE("wrong input \"%s\"", text);
             ret = -EINVAL;
         }
     }

@@ -1,5 +1,6 @@
 /*
- * Android's three HDMI interfaces of a TV (CEC, ports, eARC) on top of tv.cpp.
+ * Android's three HDMI interfaces of a TV (CEC, ports, eARC) and its TV input interface (the pictures of the ports) on top of
+ * tv.cpp.
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -10,6 +11,7 @@
 #include <aidl/android/hardware/tv/hdmi/connection/Result.h>
 #include <aidl/android/hardware/tv/hdmi/earc/BnEArc.h>
 #include <aidl/android/hardware/tv/hdmi/earc/Result.h>
+#include <aidl/android/hardware/tv/input/BnTvInput.h>
 #include <android/binder_manager.h>
 #include <android/binder_process.h>
 #include <log/log.h>
@@ -19,12 +21,14 @@
 #include <string>
 #include <vector>
 
+#include "input_handle.h"
 #include "tv.h"
 
 using ndk::ScopedAStatus;
 namespace cec = aidl::android::hardware::tv::hdmi::cec;
 namespace connection = aidl::android::hardware::tv::hdmi::connection;
 namespace earc = aidl::android::hardware::tv::hdmi::earc;
+namespace input = aidl::android::hardware::tv::input;
 
 namespace o20n {
 
@@ -194,6 +198,71 @@ class EArc : public earc::BnEArc {
     Tv& mTv;
 };
 
+/* Every port is a device with one stream. The picture itself never comes here: the composer (hwcomposer/HdmiInput.cpp) gets
+ * the handle and connects the port with the screen. */
+class Input : public input::BnTvInput {
+  public:
+    explicit Input(Tv& tv) : mTv(tv) {}
+
+    ScopedAStatus setCallback(const std::shared_ptr<input::ITvInputCallback>& callback) override {
+        if (!callback) {
+            mTv.onCable(nullptr);
+            return ScopedAStatus::ok();
+        }
+        for (int port = 1; port <= kPorts; port++)
+            callback->notify(event(input::TvInputEventType::DEVICE_AVAILABLE, port, false));
+        mTv.onCable([callback](int port, bool connected) {
+            callback->notify(event(input::TvInputEventType::STREAM_CONFIGURATIONS_CHANGED, port, connected));
+        });
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus getStreamConfigurations(int32_t device, std::vector<input::TvStreamConfig>* configs) override {
+        if (!valid(device, kStream)) return error(STATUS_INVALID_ARGUMENTS);
+        input::TvStreamConfig c;
+        c.streamId = kStream;
+        c.maxVideoWidth = 3840;
+        c.maxVideoHeight = 2160;
+        configs->push_back(c);
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus openStream(int32_t device, int32_t stream, aidl::android::hardware::common::NativeHandle* handle) override {
+        if (!valid(device, stream)) return error(STATUS_INVALID_ARGUMENTS);
+        if (mOpen[device].exchange(true)) return error(STATUS_INVALID_STATE);
+        handle->ints = {kInputHandleMagic, device};
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus closeStream(int32_t device, int32_t stream) override {
+        if (!valid(device, stream)) return error(STATUS_INVALID_ARGUMENTS);
+        return mOpen[device].exchange(false) ? ScopedAStatus::ok() : error(STATUS_INVALID_STATE);
+    }
+    /* for messages inside a TV signal */
+    ScopedAStatus setTvMessageEnabled(int32_t, int32_t, input::TvMessageEventType, bool) override {
+        return ScopedAStatus::ok();
+    }
+    ScopedAStatus getTvMessageQueueDesc(
+            aidl::android::hardware::common::fmq::MQDescriptor<
+                    int8_t, aidl::android::hardware::common::fmq::SynchronizedReadWrite>*, int32_t, int32_t) override {
+        return ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
+    }
+
+  private:
+    static constexpr int kStream = 1;
+    static bool valid(int device, int stream) { return device >= 1 && device <= kPorts && stream == kStream; }
+    static ScopedAStatus error(int code) { return ScopedAStatus::fromServiceSpecificError(code); }
+    static input::TvInputEvent event(input::TvInputEventType type, int port, bool connected) {
+        input::TvInputEvent e;
+        e.type = type;
+        e.deviceInfo.deviceId = port;
+        e.deviceInfo.type = input::TvInputType::HDMI;
+        e.deviceInfo.portId = port;
+        e.deviceInfo.cableConnectionStatus =
+                connected ? input::CableConnectionStatus::CONNECTED : input::CableConnectionStatus::DISCONNECTED;
+        return e; /* no audio device: audio/audio_hw.c connects the sound itself */
+    }
+    Tv& mTv;
+    std::atomic<bool> mOpen[kPorts + 1] = {};
+};
+
 }  // namespace o20n
 
 template <class T>
@@ -216,6 +285,7 @@ int main() {
     auto cec = add<o20n::Cec>(tv);
     auto connection = add<o20n::Connection>(tv);
     auto earc = add<o20n::EArc>(tv);
+    auto input = add<o20n::Input>(tv);
     ABinderProcess_joinThreadPool();
     return 1;
 }

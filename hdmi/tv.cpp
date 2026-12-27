@@ -264,6 +264,11 @@ void Tv::onHotplug(std::function<void(int, bool)> f) {
     mHotplug = std::move(f);
     mSeen = {};
 }
+void Tv::onCable(std::function<void(int, bool)> f) {
+    std::lock_guard<std::mutex> l(mLock);
+    mCable = std::move(f);
+    mSeenCable = {};
+}
 void Tv::onMessage(std::function<void(const uint8_t*, size_t)> f) {
     std::lock_guard<std::mutex> l(mLock);
     mMessage = std::move(f);
@@ -320,11 +325,16 @@ void Tv::receive() {
 
 void Tv::check() {
     std::lock_guard<std::mutex> l(mLock);
-    for (int port = 1; port <= kPorts && mHotplug; port++) {
+    for (int port = 1; port <= kPorts && (mHotplug || mCable); port++) {
         bool now = connected(port);
-        if (now == mSeen[port]) continue;
-        mSeen[port] = now;
-        mHotplug(port, now);
+        if (mHotplug && now != mSeen[port]) {
+            mSeen[port] = now;
+            mHotplug(port, now);
+        }
+        if (mCable && now != mSeenCable[port]) {
+            mSeenCable[port] = now;
+            mCable(port, now);
+        }
     }
     if (!mEarcOn || !mEarcState) return;
     Earc state;
