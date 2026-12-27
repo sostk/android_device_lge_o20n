@@ -109,7 +109,12 @@ No HDR yet. Not tried on the TV yet: the kernel leaves its HDMI driver out until
 
 - The tuner is used through Linux's normal `/dev/dvb` devices. The drivers for it are LG's, `init-files/o20n-tuner.sh` loads them with the same values webOS uses. That is off until it has been tried on the TV: `androidboot.o20n.tuner=1 lg1k.kdrv_skip=HDMI20_Init` on the command line switches it on. So far only the loading was tested, in an emulator, and the app with a pretend tuner.
 - Pictures (MPEG-2, H.264, HEVC) go to Android's decoders. Android has none for the sound of TV channels, `tv/ffmpeg` is a small part of FFmpeg 7.1.1 (LGPL 2.1) for MP2, AC-3, E-AC-3 and AAC.
-- Missing: subtitles, recording, smoothing of interlaced pictures, encrypted channels.
+- Interlaced pictures are shown as half pictures and smoothed by LG's chip, only with `androidboot.o20n.direct_video=1`. `androidboot.o20n.fields=0` switches it off. Not tried on the TV yet.
+- Missing: subtitles, recording, encrypted channels.
+
+## Google apps
+
+Not in this repository and not in the ROM unless `vendor/gapps_tv` is there. MindTheGapps' TV version for Android 15 (their GitLab, branch `vic`) goes there, with Play services and `privapp-permissions-google-product.xml` from the `baklava` branch: the older Play services crash at every start when the storage isn't encrypted. Google's home screen and setup are used then. Google doesn't know this TV, so a new device has to be registered once at google.com/android/uncertified before signing in works.
 
 ## USB drive
 

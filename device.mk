@@ -142,3 +142,6 @@ PRODUCT_COPY_FILES += \
 PRODUCT_SOONG_NAMESPACES += $(LOCAL_PATH)
 
 $(call inherit-product, vendor/lge/o20n/o20n-vendor.mk)
+
+# Google apps, only when they were fetched (see README.md)
+$(call inherit-product-if-exists, vendor/gapps_tv/arm64/arm64-vendor.mk)

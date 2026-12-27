@@ -10,6 +10,9 @@ done
 /system/bin/settings put secure user_setup_complete $v
 /system/bin/settings put secure tv_user_setup_complete $v
 /system/bin/pm $pm --user 0 $W > /dev/null 2>&1; r=$?
+# with the Google apps there is Google's setup as well
+G=com.google.android.tungsten.setupwraith
+/system/bin/pm path $G > /dev/null 2>&1 && { /system/bin/pm $pm --user 0 $G/.MainActivity > /dev/null 2>&1; r="$r, Google's: $?"; } || G=
 # whatever was already on the screen goes away
-[ $v = 1 ] && { /system/bin/am force-stop org.lineageos.setupwizard; /system/bin/input keyevent HOME; }
+[ $v = 1 ] && { /system/bin/am force-stop org.lineageos.setupwizard; [ -n "$G" ] && /system/bin/am force-stop $G; /system/bin/input keyevent HOME; }
 log -t o20n-setup "skip_setup=$v: $pm $W: $r, after $n tries"
