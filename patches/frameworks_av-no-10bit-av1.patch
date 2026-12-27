@@ -1,0 +1,15 @@
+diff --git a/media/codec2/sfplugin/Codec2InfoBuilder.cpp b/media/codec2/sfplugin/Codec2InfoBuilder.cpp
+index 0f5cdd6..6f8b1da 100644
+--- a/media/codec2/sfplugin/Codec2InfoBuilder.cpp
++++ b/media/codec2/sfplugin/Codec2InfoBuilder.cpp
+@@ -165,7 +165,9 @@ bool addSupportedProfileLevels(
+     // HDR support implies 10-bit support. AV1 codecs are also required to
+     // support 10-bit per CDD.
+     // TODO: directly check this from the component interface
+-    supports10Bit = (supportsHdr || supportsHdr10Plus) || (mediaType == MIMETYPE_VIDEO_AV1);
++    // Not the LG TV's decoder: it makes wrong colors of 10-bit AV1, so that is left to the software decoder.
++    supports10Bit = (supportsHdr || supportsHdr10Plus)
++            || (mediaType == MIMETYPE_VIDEO_AV1 && trait.name != "c2.lge.av1.decoder");
+ 
+     // If the device doesn't support HDR display, then no codec on the device
+     // can advertise support for HDR profiles.

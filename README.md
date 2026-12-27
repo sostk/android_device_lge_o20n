@@ -2,7 +2,7 @@
 
 Android TV (LineageOS 22.2, Android 15) for the LG OLED C1 from 2021, LG's platform name `o20n` (SoC LG1212, 4 x Cortex-A55).
 
-**Early work: nothing here has been built or started on a TV yet.**
+**Early work: it starts on the TV and plays video in tests, but it is not ready for daily use.**
 
 - The TV's bootloader and flash stay untouched. The plan is to start the kernel with kexec from webOS and keep Android on a USB drive.
 - The processor draws everything for now, so expect it to be slow. An open Mali driver (malisx2) is included but not proven on a TV yet, `androidboot.hardware.vulkan=o20n` on the kernel command line switches to it. It needs the r17 Mali driver in the kernel.
@@ -21,6 +21,25 @@ Android TV (LineageOS 22.2, Android 15) for the LG OLED C1 from 2021, LG's platf
 | `androidboot.hardware=o20n` | picks `init.o20n.rc` and `fstab.o20n` |
 | `androidboot.boot_devices=any` | gives the USB drive's partitions their names in `/dev/block/by-name` |
 | `androidboot.selinux=permissive` | the security rules aren't finished |
+
+## Video
+
+`codec2/` uses the TV's own decoder. "Right" means every picture has the right checksum.
+
+| Format | State |
+|---|---|
+| H.264 | right |
+| HEVC, VP9, 8 and 10 bit | right, 10 bit comes out as 8 bit, 4K as 1080p |
+| AV1 8 bit | right, 4K comes out as 1080p |
+| AV1 10 bit | the TV gives the wrong 8 of the 10 bits, so Android's software decoder has to do it. Needs the patch below |
+
+`androidboot.o20n.direct_video=1` shows the pictures without a copy and in real 4K. Not tried on the TV yet.
+
+## Patches
+
+Changes to Android itself are in `patches/`, the name starts with the folder they belong to:
+
+    cd frameworks/av && git apply ../../device/lge/o20n/patches/frameworks_av-no-10bit-av1.patch
 
 ## Soundbar
 
