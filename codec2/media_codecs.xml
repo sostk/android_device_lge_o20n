@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Only the TV's own decoder, Android's software codecs bring their own list -->
+<!-- Only the TV's own decoder, Android's software codecs bring their own list. The tv domain adds its MPEG-2 decoder -->
 <MediaCodecs>
+    <Settings>
+        <Domain name="tv" enabled="true" />
+    </Settings>
     <Decoders>
         <MediaCodec name="c2.lge.avc.decoder" type="video/avc">
             <Limit name="size" min="64x64" max="4096x2304" />
