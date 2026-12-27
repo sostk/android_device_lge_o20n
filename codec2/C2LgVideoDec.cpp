@@ -28,28 +28,36 @@
 #include <libyuv.h>
 #include <media/stagefright/foundation/MediaDefs.h>
 
-#include "C2LgAvcDec.h"
+#include "C2LgVideoDec.h"
 #include "C2LgStore.h"
+#include "../gralloc/video_ticket.h"
 
 namespace android {
 
 namespace {
+const C2MemoryUsage kUsage = {C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE};
 constexpr size_t kMinInputBufferSize = 2 * 1024 * 1024;
-// H.264 may change the order over 16 pictures, and the chip works on one or two more
+// H.264 and HEVC may change the order over 16 pictures, and the chip works on one or two more
 constexpr uint32_t kDefaultOutputDelay = 18;
 constexpr uint32_t kMaxOutputDelay = 34;
+const LgCodec& infoOf(o20n::Codec c) {
+    for (const LgCodec& i : kLgCodecs) if (i.codec == c) return i;
+    return kLgCodecs[0];
+}
+const char* nameOf(o20n::Codec c) { return infoOf(c).name; }
+constexpr uint8_t kAv1Start[] = {0x12, 0};    // "temporal delimiter", files leave it out and the chip was only tested with it
 constexpr uint64_t kLost = 40;    // a picture that is so far behind the others does not come any more
 }  // namespace
 
-class C2LgAvcDec::IntfImpl : public SimpleInterface<void>::BaseParams {
+class C2LgVideoDec::IntfImpl : public SimpleInterface<void>::BaseParams {
 public:
-    explicit IntfImpl(const std::shared_ptr<C2ReflectorHelper> &helper)
+    IntfImpl(o20n::Codec codec, const std::shared_ptr<C2ReflectorHelper> &helper)
         : SimpleInterface<void>::BaseParams(
                 helper,
-                kName,
+                nameOf(codec),
                 C2Component::KIND_DECODER,
                 C2Component::DOMAIN_VIDEO,
-                MEDIA_MIMETYPE_VIDEO_AVC) {
+                infoOf(codec).type) {
         noPrivateBuffers(); // TODO: account for our buffers here
         noInputReferences();
         noOutputReferences();
@@ -92,29 +100,86 @@ public:
                 .withSetter(MaxPictureSizeSetter, mSize)
                 .build());
 
-        addParameter(
-                DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
-                .withDefault(new C2StreamProfileLevelInfo::input(0u,
-                        C2Config::PROFILE_AVC_CONSTRAINED_BASELINE, C2Config::LEVEL_AVC_5_2))
-                .withFields({
-                    C2F(mProfileLevel, profile).oneOf({
-                            C2Config::PROFILE_AVC_CONSTRAINED_BASELINE,
-                            C2Config::PROFILE_AVC_BASELINE,
-                            C2Config::PROFILE_AVC_MAIN,
-                            C2Config::PROFILE_AVC_CONSTRAINED_HIGH,
-                            C2Config::PROFILE_AVC_PROGRESSIVE_HIGH,
-                            C2Config::PROFILE_AVC_HIGH}),
-                    C2F(mProfileLevel, level).oneOf({
-                            C2Config::LEVEL_AVC_1, C2Config::LEVEL_AVC_1B, C2Config::LEVEL_AVC_1_1,
-                            C2Config::LEVEL_AVC_1_2, C2Config::LEVEL_AVC_1_3,
-                            C2Config::LEVEL_AVC_2, C2Config::LEVEL_AVC_2_1, C2Config::LEVEL_AVC_2_2,
-                            C2Config::LEVEL_AVC_3, C2Config::LEVEL_AVC_3_1, C2Config::LEVEL_AVC_3_2,
-                            C2Config::LEVEL_AVC_4, C2Config::LEVEL_AVC_4_1, C2Config::LEVEL_AVC_4_2,
-                            C2Config::LEVEL_AVC_5, C2Config::LEVEL_AVC_5_1, C2Config::LEVEL_AVC_5_2
+        if (codec == o20n::Codec::HEVC) {
+            addParameter(
+                    DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
+                    .withDefault(new C2StreamProfileLevelInfo::input(0u,
+                            C2Config::PROFILE_HEVC_MAIN, C2Config::LEVEL_HEVC_MAIN_5_1))
+                    .withFields({
+                        C2F(mProfileLevel, profile).oneOf({
+                                C2Config::PROFILE_HEVC_MAIN,
+                                C2Config::PROFILE_HEVC_MAIN_STILL,
+                                C2Config::PROFILE_HEVC_MAIN_10}),    // comes out with 8 bit
+                        C2F(mProfileLevel, level).oneOf({
+                                C2Config::LEVEL_HEVC_MAIN_1,
+                                C2Config::LEVEL_HEVC_MAIN_2, C2Config::LEVEL_HEVC_MAIN_2_1,
+                                C2Config::LEVEL_HEVC_MAIN_3, C2Config::LEVEL_HEVC_MAIN_3_1,
+                                C2Config::LEVEL_HEVC_MAIN_4, C2Config::LEVEL_HEVC_MAIN_4_1,
+                                C2Config::LEVEL_HEVC_MAIN_5, C2Config::LEVEL_HEVC_MAIN_5_1,
+                                C2Config::LEVEL_HEVC_HIGH_4, C2Config::LEVEL_HEVC_HIGH_4_1,
+                                C2Config::LEVEL_HEVC_HIGH_5, C2Config::LEVEL_HEVC_HIGH_5_1
+                        })
                     })
-                })
-                .withSetter(ProfileLevelSetter, mSize)
-                .build());
+                    .withSetter(ProfileLevelSetter, mSize)
+                    .build());
+        } else if (codec == o20n::Codec::VP9) {
+            addParameter(
+                    DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
+                    .withDefault(new C2StreamProfileLevelInfo::input(0u,
+                            C2Config::PROFILE_VP9_0, C2Config::LEVEL_VP9_5_1))
+                    .withFields({
+                        C2F(mProfileLevel, profile).equalTo(C2Config::PROFILE_VP9_0),    // 10 bit is not tested
+                        C2F(mProfileLevel, level).oneOf({
+                                C2Config::LEVEL_VP9_1, C2Config::LEVEL_VP9_1_1,
+                                C2Config::LEVEL_VP9_2, C2Config::LEVEL_VP9_2_1,
+                                C2Config::LEVEL_VP9_3, C2Config::LEVEL_VP9_3_1,
+                                C2Config::LEVEL_VP9_4, C2Config::LEVEL_VP9_4_1,
+                                C2Config::LEVEL_VP9_5, C2Config::LEVEL_VP9_5_1
+                        })
+                    })
+                    .withSetter(ProfileLevelSetter, mSize)
+                    .build());
+        } else if (codec == o20n::Codec::AV1) {
+            addParameter(
+                    DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
+                    .withDefault(new C2StreamProfileLevelInfo::input(0u,
+                            C2Config::PROFILE_AV1_0, C2Config::LEVEL_AV1_5_1))
+                    .withFields({
+                        C2F(mProfileLevel, profile).equalTo(C2Config::PROFILE_AV1_0),
+                        C2F(mProfileLevel, level).oneOf({
+                                C2Config::LEVEL_AV1_2, C2Config::LEVEL_AV1_2_1, C2Config::LEVEL_AV1_2_2, C2Config::LEVEL_AV1_2_3,
+                                C2Config::LEVEL_AV1_3, C2Config::LEVEL_AV1_3_1, C2Config::LEVEL_AV1_3_2, C2Config::LEVEL_AV1_3_3,
+                                C2Config::LEVEL_AV1_4, C2Config::LEVEL_AV1_4_1, C2Config::LEVEL_AV1_4_2, C2Config::LEVEL_AV1_4_3,
+                                C2Config::LEVEL_AV1_5, C2Config::LEVEL_AV1_5_1
+                        })
+                    })
+                    .withSetter(ProfileLevelSetter, mSize)
+                    .build());
+        } else {
+            addParameter(
+                    DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
+                    .withDefault(new C2StreamProfileLevelInfo::input(0u,
+                            C2Config::PROFILE_AVC_CONSTRAINED_BASELINE, C2Config::LEVEL_AVC_5_2))
+                    .withFields({
+                        C2F(mProfileLevel, profile).oneOf({
+                                C2Config::PROFILE_AVC_CONSTRAINED_BASELINE,
+                                C2Config::PROFILE_AVC_BASELINE,
+                                C2Config::PROFILE_AVC_MAIN,
+                                C2Config::PROFILE_AVC_CONSTRAINED_HIGH,
+                                C2Config::PROFILE_AVC_PROGRESSIVE_HIGH,
+                                C2Config::PROFILE_AVC_HIGH}),
+                        C2F(mProfileLevel, level).oneOf({
+                                C2Config::LEVEL_AVC_1, C2Config::LEVEL_AVC_1B, C2Config::LEVEL_AVC_1_1,
+                                C2Config::LEVEL_AVC_1_2, C2Config::LEVEL_AVC_1_3,
+                                C2Config::LEVEL_AVC_2, C2Config::LEVEL_AVC_2_1, C2Config::LEVEL_AVC_2_2,
+                                C2Config::LEVEL_AVC_3, C2Config::LEVEL_AVC_3_1, C2Config::LEVEL_AVC_3_2,
+                                C2Config::LEVEL_AVC_4, C2Config::LEVEL_AVC_4_1, C2Config::LEVEL_AVC_4_2,
+                                C2Config::LEVEL_AVC_5, C2Config::LEVEL_AVC_5_1, C2Config::LEVEL_AVC_5_2
+                        })
+                    })
+                    .withSetter(ProfileLevelSetter, mSize)
+                    .build());
+        }
 
         addParameter(
                 DefineParam(mMaxInputSize, C2_PARAMKEY_INPUT_MAX_BUFFER_SIZE)
@@ -308,12 +373,12 @@ private:
     std::shared_ptr<C2StreamPixelFormatInfo::output> mPixelFormat;
 };
 
-C2LgAvcDec::C2LgAvcDec(c2_node_id_t id, const std::shared_ptr<IntfImpl>& intf)
-    : SimpleC2Component(std::make_shared<SimpleInterface<IntfImpl>>(kName, id, intf)), mIntf(intf) {}
+C2LgVideoDec::C2LgVideoDec(o20n::Codec codec, c2_node_id_t id, const std::shared_ptr<IntfImpl>& intf)
+    : SimpleC2Component(std::make_shared<SimpleInterface<IntfImpl>>(nameOf(codec), id, intf)), mCodec(codec), mIntf(intf) {}
 
-C2LgAvcDec::~C2LgAvcDec() { onRelease(); }
+C2LgVideoDec::~C2LgVideoDec() { onRelease(); }
 
-bool C2LgAvcDec::startDecoder() {
+bool C2LgVideoDec::startDecoder() {
     {
         std::lock_guard<std::mutex> l(mLock);
         mEnded = mFailed = mQuit = false;
@@ -323,20 +388,37 @@ bool C2LgAvcDec::startDecoder() {
     }
     mSendConfig = true;
     mSignalledEos = false;
-    return mDecoder.open([this](const o20n::Picture& p) { onPicture(p); },
+    if (mDirect) {
+        mCopyOnly = false;
+        mDirectOut.start([this](const decoded_buffer_t& f) { mDecoder.giveBack(f); }, [this] {
+            std::shared_ptr<C2BlockPool> pool;
+            std::shared_ptr<C2GraphicBlock> block;
+            uint32_t w, h;
+            {
+                std::lock_guard<std::mutex> l(mLock);
+                if (!mQuit) pool = mPool;
+                w = mTicketWidth; h = mTicketHeight;
+            }
+            if (pool) pool->fetchGraphicBlock(w, h, HAL_PIXEL_FORMAT_YV12, kUsage, &block);
+            return block;
+        });
+    }
+    return mDecoder.open(mCodec, [this](const o20n::Picture& p) { onPicture(p); },
                          [this](bool failed) {
                              std::lock_guard<std::mutex> l(mLock);
                              mEnded = true;
                              mFailed |= failed;
                              mCond.notify_all();
-                         });
+                         },
+                         mDirect ? o20n::HwDecoder::OnRaw([this](uint64_t i, const decoded_buffer_t& f) { return onRaw(i, f); }) : nullptr);
 }
 
-void C2LgAvcDec::stopDecoder() {
+void C2LgVideoDec::stopDecoder() {
     {
         std::lock_guard<std::mutex> l(mLock);
         mQuit = true;
     }
+    if (mDirect) mDirectOut.stop();    // needs the open decoder
     mDecoder.close();    // waits for the decoder's thread, so without the lock
     std::lock_guard<std::mutex> l(mLock);
     mWaiting.clear();
@@ -344,29 +426,29 @@ void C2LgAvcDec::stopDecoder() {
     mEosOut = {};
 }
 
-c2_status_t C2LgAvcDec::onInit() { return startDecoder() ? C2_OK : C2_NO_INIT; }
+c2_status_t C2LgVideoDec::onInit() { return startDecoder() ? C2_OK : C2_NO_INIT; }
 
-c2_status_t C2LgAvcDec::onStop() {
+c2_status_t C2LgVideoDec::onStop() {
     stopDecoder();
     return C2_OK;
 }
 
-void C2LgAvcDec::onReset() {
+void C2LgVideoDec::onReset() {
     stopDecoder();
     mConfig.clear();
 }
 
-void C2LgAvcDec::onRelease() { stopDecoder(); }
+void C2LgVideoDec::onRelease() { stopDecoder(); }
 
 // The decoder has no "forget everything", closing and opening it does the same. Android already took its jobs back
-c2_status_t C2LgAvcDec::onFlush_sm() {
+c2_status_t C2LgVideoDec::onFlush_sm() {
     stopDecoder();
     return startDecoder() ? C2_OK : C2_CORRUPTED;
 }
 
 // The job of a picture may still be on its way from process() into SimpleC2Component's list, finish() does nothing then.
 // So again until it is there; when it never comes, Android took it back (flush).
-void C2LgAvcDec::giveBack(uint64_t index, Out out) {
+void C2LgVideoDec::giveBack(uint64_t index, Out out) {
     for (int i = 0; i < 200; i++) {
         bool done = false;
         finish(index, [&](const std::unique_ptr<C2Work>& work) {
@@ -390,7 +472,7 @@ void C2LgAvcDec::giveBack(uint64_t index, Out out) {
     ALOGW("nobody waits for picture %llu", (unsigned long long)index);
 }
 
-void C2LgAvcDec::giveBackEmpty(uint64_t olderThan) {
+void C2LgVideoDec::giveBackEmpty(uint64_t olderThan) {
     std::vector<uint64_t> lost;
     {
         std::lock_guard<std::mutex> l(mLock);
@@ -403,8 +485,24 @@ void C2LgAvcDec::giveBackEmpty(uint64_t olderThan) {
     for (uint64_t i : lost) giveBack(i, {});
 }
 
+// SimpleC2Component's pool waits for a free buffer for ever. While a video is paused there is none, and a seek has to stop our threads
+// then. So take the pool behind it. With mLock
+void C2LgVideoDec::setPool(const std::shared_ptr<C2BlockPool>& pool) {
+    if (mPool && mPool->getLocalId() == pool->getLocalId()) return;
+    if (GetCodec2BlockPool(pool->getLocalId(), shared_from_this(), &mPool) != C2_OK || !mPool) mPool = pool;
+}
+
+c2_status_t C2LgVideoDec::fetch(C2BlockPool& pool, uint32_t w, uint32_t h, std::shared_ptr<C2GraphicBlock>* block) {
+    while (true) {
+        const c2_status_t err = pool.fetchGraphicBlock(w, h, HAL_PIXEL_FORMAT_YV12, kUsage, block);
+        if (err != C2_BLOCKING) return err;    // that one took 10 ms
+        std::lock_guard<std::mutex> l(mLock);
+        if (mQuit) return C2_CANCELED;
+    }
+}
+
 // in the decoder's thread
-void C2LgAvcDec::onPicture(const o20n::Picture& p) {
+void C2LgVideoDec::onPicture(const o20n::Picture& p) {
     std::shared_ptr<C2BlockPool> pool;
     {
         std::lock_guard<std::mutex> l(mLock);
@@ -412,13 +510,17 @@ void C2LgAvcDec::onPicture(const o20n::Picture& p) {
         pool = mPool;
     }
     if (!pool) return;
+    if (!p.y) {    // lost on the way, the job goes back empty
+        giveBackEmpty(p.index + 1);
+        return;
+    }
     if (p.damaged) ALOGW("picture %llu is damaged", (unsigned long long)p.index);
 
     Out out;
     std::shared_ptr<C2GraphicBlock> block;
     const uint32_t w = (p.width + 1) & ~1, h = (p.height + 1) & ~1;
-    c2_status_t err = pool->fetchGraphicBlock((w + 15) & ~15, h, HAL_PIXEL_FORMAT_YV12,
-                                              {C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE}, &block);
+    c2_status_t err = fetch(*pool, (w + 15) & ~15, h, &block);
+    if (err == C2_CANCELED) return;
     if (err == C2_OK) {
         C2GraphicView view = block->map().get();
         const C2PlanarLayout layout = view.layout();
@@ -439,36 +541,91 @@ void C2LgAvcDec::onPicture(const o20n::Picture& p) {
     } else {
         ALOGE("no buffer for a %dx%d picture: %d", p.width, p.height, err);
     }
+    done(p.index, std::move(out), p.width, p.height);
+}
 
+// in the decoder's thread: straight to the screen, if the app gave us a surface for that
+bool C2LgVideoDec::onRaw(uint64_t index, const decoded_buffer_t& f) {
+    std::shared_ptr<C2BlockPool> pool;
+    {
+        std::lock_guard<std::mutex> l(mLock);
+        if (!mQuit && mWaiting.count(index)) pool = mPool;
+    }
+    if (!pool) {    // like in onPicture()
+        mDecoder.giveBack(f);
+        return true;
+    }
+    if (mCopyOnly) return false;
+    const int w = f.width - f.crop_left - f.crop_right, h = f.height - f.crop_top - f.crop_bottom;
+    if (w < 64 || h < 64) return false;
+    const uint32_t bw = ticketPicture(w, w), bh = ticketPicture(h, w);
+    std::shared_ptr<C2GraphicBlock> block;
+    {
+        std::lock_guard<std::mutex> l(mLock);
+        mTicketWidth = (bw + 15) & ~15; mTicketHeight = bh;
+    }
+    if (const c2_status_t err = fetch(*pool, (bw + 15) & ~15, bh, &block); err != C2_OK) {
+        mDecoder.giveBack(f);
+        if (err != C2_CANCELED) {
+            ALOGE("no small buffer for a %dx%d picture: %d", w, h, err);
+            giveBackEmpty(index + 1);
+        }
+        return true;
+    }
+    if (!o20n::DirectOut::canShow(block)) {    // and do not try it with every picture: another size every time is slow
+        ALOGI("this surface needs copies");
+        mCopyOnly = true;
+        return false;
+    }
+    if (!mDirectOut.put(block, f)) return false;
+    if (f.error_blocks) ALOGW("picture %llu is damaged", (unsigned long long)index);
+    Out out;
+    out.buffer = createGraphicBuffer(block, C2Rect(bw, bh));
+    {
+        IntfImpl::Lock lock = mIntf->lock();
+        out.buffer->setInfo(mIntf->getColorAspects_l());
+    }
+    done(index, std::move(out), w, h);
+    return true;
+}
+
+void C2LgVideoDec::done(uint64_t index, Out out, int width, int height) {
     bool last;
     {
         std::lock_guard<std::mutex> l(mLock);
-        if ((uint32_t)p.width != mWidth || (uint32_t)p.height != mHeight) {
-            C2StreamPictureSizeInfo::output size(0u, p.width, p.height);
+        if ((uint32_t)width != mWidth || (uint32_t)height != mHeight) {
+            C2StreamPictureSizeInfo::output size(0u, width, height);
             std::vector<std::unique_ptr<C2SettingResult>> failures;
             if (mIntf->config({&size}, C2_MAY_BLOCK, &failures) == C2_OK) {
-                mWidth = p.width; mHeight = p.height;
+                mWidth = width; mHeight = height;
                 out.size = C2Param::Copy(size);
             } else {
-                ALOGE("cannot set the size %dx%d", p.width, p.height);
+                ALOGE("cannot set the size %dx%d", width, height);
             }
         }
-        mWaiting.erase(p.index);
-        last = p.index == mEosIndex;
+        mWaiting.erase(index);
+        last = index == mEosIndex;
         if (last) mEosOut = std::move(out);
+        ++mGivingBack;
     }
-    if (!last) giveBack(p.index, std::move(out));
-    if (p.index > kLost) giveBackEmpty(p.index - kLost);
+    if (inOrder()) giveBackEmpty(index);    // had only pictures that are not shown
+    if (!last) giveBack(index, std::move(out));
+    if (!inOrder() && index > kLost) giveBackEmpty(index - kLost);
+    std::lock_guard<std::mutex> l(mLock);
+    --mGivingBack;
+    mCond.notify_all();
 }
 
-bool C2LgAvcDec::waitForEnd() {
+bool C2LgVideoDec::waitForEnd() {
     if (!mDecoder.sendEnd()) return false;
     std::unique_lock<std::mutex> l(mLock);
     if (!mCond.wait_for(l, std::chrono::seconds(3), [this] { return mEnded; })) ALOGW("the decoder did not finish");
+    // VP9 comes to its end before its last picture
+    if (inOrder() && !mFailed) mCond.wait_for(l, std::chrono::milliseconds(500), [this] { return (mWaiting.empty() && !mGivingBack) || mFailed || mQuit; });
     return !mFailed;
 }
 
-void C2LgAvcDec::process(const std::unique_ptr<C2Work>& work, const std::shared_ptr<C2BlockPool>& pool) {
+void C2LgVideoDec::process(const std::unique_ptr<C2Work>& work, const std::shared_ptr<C2BlockPool>& pool) {
     auto& output = work->worklets.front()->output;
     work->result = C2_OK;
     work->workletsProcessed = 0u;
@@ -487,7 +644,7 @@ void C2LgAvcDec::process(const std::unique_ptr<C2Work>& work, const std::shared_
     bool failed;
     {
         std::lock_guard<std::mutex> l(mLock);
-        mPool = pool;
+        setPool(pool);
         failed = mFailed;
     }
     if (failed || mSignalledEos || !mDecoder.isOpen()) { finishNow(failed ? C2_CORRUPTED : C2_BAD_VALUE); return; }
@@ -503,9 +660,11 @@ void C2LgAvcDec::process(const std::unique_ptr<C2Work>& work, const std::shared_
     }
 
     if (size && (work->input.flags & C2FrameData::FLAG_CODEC_CONFIG)) {
-        if (!mSendConfig) mConfig.clear();    // new ones in the middle of the stream
-        mConfig.insert(mConfig.end(), data, data + size);
-        mSendConfig = true;
+        if (!inOrder()) {    // VP9 and AV1: only a description of the file, the stream has all that the chip needs
+            if (!mSendConfig) mConfig.clear();    // new ones in the middle of the stream
+            mConfig.insert(mConfig.end(), data, data + size);
+            mSendConfig = true;
+        }
         size = 0;
     }
 
@@ -516,8 +675,10 @@ void C2LgAvcDec::process(const std::unique_ptr<C2Work>& work, const std::shared_
             if (eos) mEosIndex = index;
         }
         bool ok;
-        if (mSendConfig && !mConfig.empty()) {
-            std::vector<uint8_t> both(mConfig);
+        std::vector<uint8_t> both;
+        if (mSendConfig) both = mConfig;
+        if (mCodec == o20n::Codec::AV1 && ((data[0] >> 3) & 15) != 2) both.assign(std::begin(kAv1Start), std::end(kAv1Start));
+        if (!both.empty()) {
             both.insert(both.end(), data, data + size);
             ok = mDecoder.feed(both.data(), both.size(), index);
         } else {
@@ -549,12 +710,12 @@ void C2LgAvcDec::process(const std::unique_ptr<C2Work>& work, const std::shared_
 }
 
 // everything out, but the stream may go on afterwards
-c2_status_t C2LgAvcDec::drain(uint32_t drainMode, const std::shared_ptr<C2BlockPool>& pool) {
+c2_status_t C2LgVideoDec::drain(uint32_t drainMode, const std::shared_ptr<C2BlockPool>& pool) {
     if (drainMode == NO_DRAIN) return C2_OK;
     if (drainMode == DRAIN_CHAIN) return C2_OMITTED;
     {
         std::lock_guard<std::mutex> l(mLock);
-        mPool = pool;
+        setPool(pool);
     }
     if (mSignalledEos) return C2_OK;
     const bool ok = waitForEnd();
@@ -563,12 +724,12 @@ c2_status_t C2LgAvcDec::drain(uint32_t drainMode, const std::shared_ptr<C2BlockP
     return startDecoder() && ok ? C2_OK : C2_CORRUPTED;
 }
 
-std::shared_ptr<C2Component> createLgAvcDec(const std::shared_ptr<C2ReflectorHelper>& helper, c2_node_id_t id) {
-    return std::make_shared<C2LgAvcDec>(id, std::make_shared<C2LgAvcDec::IntfImpl>(helper));
+std::shared_ptr<C2Component> createLgVideoDec(o20n::Codec codec, const std::shared_ptr<C2ReflectorHelper>& helper, c2_node_id_t id) {
+    return std::make_shared<C2LgVideoDec>(codec, id, std::make_shared<C2LgVideoDec::IntfImpl>(codec, helper));
 }
 
-std::shared_ptr<C2ComponentInterface> createLgAvcDecInterface(const std::shared_ptr<C2ReflectorHelper>& helper, c2_node_id_t id) {
-    return std::make_shared<SimpleInterface<C2LgAvcDec::IntfImpl>>(C2LgAvcDec::kName, id, std::make_shared<C2LgAvcDec::IntfImpl>(helper));
+std::shared_ptr<C2ComponentInterface> createLgVideoDecInterface(o20n::Codec codec, const std::shared_ptr<C2ReflectorHelper>& helper, c2_node_id_t id) {
+    return std::make_shared<SimpleInterface<C2LgVideoDec::IntfImpl>>(nameOf(codec), id, std::make_shared<C2LgVideoDec::IntfImpl>(codec, helper));
 }
 
 }  // namespace android

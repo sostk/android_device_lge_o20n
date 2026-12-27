@@ -1,9 +1,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-// codec-test <codec name> <file.264> <width> <height> [checksums|speed] [flush after n pictures]: decodes a stream with access unit delimiters through Android's
+// codec-test <codec name> <file.264, .265 or .ivf> <width> <height> [checksums|speed] [flush after n pictures]: decodes a stream with access unit delimiters through Android's
 // MediaCodec. One line per picture: number, time, checksum of the picture as NV12, like "ffmpeg -pix_fmt nv12 -f framecrc".
 // With a file of such checksums it says how many are right. "speed": no checksums, they take longer than the decoder.
+// VP9 and AV1 come from an IVF file and go in as an app reads them from a video file: with "csd-0", AV1 without temporal delimiters.
 // With a flush: after n pictures everything is thrown away and the file starts again, like a jump in a video.
 //
 #include <stdint.h>
@@ -34,6 +35,10 @@ int main(int c, char** v) {
     const std::vector<uint8_t> es((std::istreambuf_iterator<char>(in)), {});
     std::vector<uint32_t> want;
     const bool speed = c > 5 && !strcmp(v[5], "speed");
+    const bool hevc = strstr(v[1], "hevc");
+    const bool vp9 = strstr(v[1], "vp9"), av1 = strstr(v[1], "av1"), ivf = vp9 || av1;
+    const size_t begin = ivf ? 32 : 0;
+    if (es.size() < begin + 12) { printf("no stream\n"); return 2; }
     int flushAt = c > 6 ? atoi(v[6]) : 0;
     if (c > 5 && !speed) for (std::ifstream f(v[5]); f;) { std::string s; if (std::getline(f, s) && !s.empty()) want.push_back(strtoul(s.c_str(), nullptr, 16)); }
     setvbuf(stdout, nullptr, _IOLBF, 0);
@@ -41,7 +46,10 @@ int main(int c, char** v) {
     AMediaCodec* codec = AMediaCodec_createCodecByName(v[1]);
     if (!codec) { printf("no codec %s\n", v[1]); return 1; }
     AMediaFormat* format = AMediaFormat_new();
-    AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, "video/avc");
+    AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, vp9 ? "video/x-vnd.on2.vp9" : av1 ? "video/av01" : hevc ? "video/hevc" : "video/avc");
+    static const uint8_t csdVp9[] = {1, 1, 0, 2, 1, 41, 3, 1, 8, 4, 1, 1}, csdAv1[] = {0x81, 0x09, 0x0c, 0};    // profile, level, bits, colors
+    if (vp9) AMediaFormat_setBuffer(format, "csd-0", csdVp9, sizeof(csdVp9));
+    if (av1) AMediaFormat_setBuffer(format, "csd-0", csdAv1, sizeof(csdAv1));
     AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, atoi(v[3]));
     AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, atoi(v[4]));
     AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_COLOR_FORMAT, 0x7f420888);    // YUV420Flexible
@@ -49,7 +57,7 @@ int main(int c, char** v) {
     if (e == AMEDIA_OK) e = AMediaCodec_start(codec);
     if (e != AMEDIA_OK) { printf("configure or start: %d\n", e); return 1; }
 
-    size_t at = 0;
+    size_t at = begin;
     int fed = 0, got = 0, right = 0;
     bool sentEnd = false, end = false;
     const double start = now();
@@ -60,13 +68,21 @@ int main(int c, char** v) {
         if (i >= 0) {
             size_t room, next = at + 5;
             uint8_t* to = AMediaCodec_getInputBuffer(codec, i, &room);
-            while (next + 5 < es.size() && !(!es[next] && !es[next + 1] && !es[next + 2] && es[next + 3] == 1 && (es[next + 4] & 31) == 9)) next++;
-            if (next + 5 >= es.size()) next = es.size();
+            if (ivf) {
+                uint32_t len = 0;
+                if (at + 12 <= es.size()) memcpy(&len, es.data() + at, 4);
+                at += 12;
+                next = at + len;
+                if (!len || next > es.size()) { printf("broken IVF file\n"); break; }
+                if (av1 && len > 2 && es[at] == 0x12 && !es[at + 1]) at += 2;
+            }
+            else while (next + 5 < es.size() && !(!es[next] && !es[next + 1] && !es[next + 2] && es[next + 3] == 1 && (hevc ? es[next + 4] >> 1 == 35 : (es[next + 4] & 31) == 9))) next++;
+            if (!ivf && next + 5 >= es.size()) next = es.size();
             const size_t n = next - at;
             if (n > room) { printf("input buffer too small\n"); break; }
             memcpy(to, es.data() + at, n);
             at = next;
-            sentEnd = at >= es.size();
+            sentEnd = at + (ivf ? 12 : 0) >= es.size();
             AMediaCodec_queueInputBuffer(codec, i, 0, n, fed++ * 33333ll, sentEnd ? AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM : 0);
         }
         AMediaCodecBufferInfo info;
@@ -107,6 +123,15 @@ int main(int c, char** v) {
             const uint32_t sum = b << 16 | a;
             const bool ok = got < (int)want.size() && want[got] == sum;
             right += ok;
+            static int saved = 0;
+            if (!ok && !speed && readable && got < (int)want.size() && getenv("SAVE") && saved < 2) {    // the wrong picture, as NV12
+                if (FILE* s = fopen(getenv("SAVE"), saved++ ? "ab" : "wb")) {
+                    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) fputc(p[m.plane[0].offset + (size_t)y * m.plane[0].rowInc + x * m.plane[0].colInc], s);
+                    for (int y = 0; y < h / 2; y++) for (int x = 0; x < w / 2; x++) for (int k = 1; k < 3; k++) fputc(p[m.plane[k].offset + (size_t)y * m.plane[k].rowInc + x * m.plane[k].colInc], s);
+                    fclose(s);
+                    printf("# saved picture %d %dx%d\n", got, w, h);
+                }
+            }
             if (speed) got++;
             else printf("%d ts %lld 0x%08x%s %.3f\n", got++, (long long)info.presentationTimeUs, sum, want.empty() ? "" : ok ? " right" : " WRONG", last - start);
         }
@@ -115,7 +140,7 @@ int main(int c, char** v) {
         if (flushAt && got >= flushAt) {
             printf("# flush after %d pictures, %d right, %d fed\n", got, right, fed);
             if ((e = AMediaCodec_flush(codec)) != AMEDIA_OK) { printf("flush: %d\n", e); break; }
-            at = 0; fed = got = right = flushAt = 0;
+            at = begin; fed = got = right = flushAt = 0;
             sentEnd = end = false;
         }
     }

@@ -29,6 +29,15 @@ constexpr int kHmaCacheInvalidate = 0;
 constexpr uint64_t kTick = 1000000;    // the decoder gets index * kTick as the time, and gives it back with the picture
 
 #define CALL(fd, cmd, arg) call(fd, #cmd, cmd, (unsigned long)(arg))
+LX_VDEC_CODEC_T chipCodec(Codec c) {
+    switch (c) {
+        case Codec::AVC: return LX_VDEC_CODEC_H264_HP;
+        case Codec::HEVC: return LX_VDEC_CODEC_HEVC;
+        case Codec::VP9: return LX_VDEC_CODEC_VP9;
+        case Codec::AV1: return LX_VDEC_CODEC_AV1;
+    }
+}
+
 int call(int fd, const char* name, unsigned long cmd, unsigned long arg) {
     int r = TEMP_FAILURE_RETRY(ioctl(fd, cmd, arg));
     if (r < 0) ALOGE("%s: %s", name, strerror(errno));
@@ -36,10 +45,18 @@ int call(int fd, const char* name, unsigned long cmd, unsigned long arg) {
 }
 }  // namespace
 
-bool HwDecoder::open(OnPicture onPicture, OnEnd onEnd) {
+bool HwDecoder::openScaler() {
+    return mScaler.open([this](const HwScaler::Result& r) {
+                            mOnPicture({(uint64_t)r.from.timestamp / kTick, r.y, r.uv, r.stride, r.width, r.height, r.from.error_blocks != 0});
+                        }, [this](const decoded_buffer_t& f) { giveBack(f); });
+}
+
+bool HwDecoder::open(Codec codec, OnPicture onPicture, OnEnd onEnd, OnRaw onRaw) {
     close();
     mOnPicture = std::move(onPicture);
     mOnEnd = std::move(onEnd);
+    mOnRaw = std::move(onRaw);
+    mPacked = codec != Codec::AVC;
     mStop = false;
 
     mFd = ::open("/dev/vdec", O_RDWR | O_CLOEXEC);
@@ -70,8 +87,11 @@ bool HwDecoder::open(OnPicture onPicture, OnEnd onEnd) {
     LX_VDEC_MEMORY_FORMAT_T raster = LX_VDEC_MEMORY_FORMAT_RASTER;
     if (CALL(mFd, LX_VDEC_SET_INPUT_DEVICE, LX_VDEC_SRC_BUFF) < 0 ||
         CALL(mFd, LX_VDEC_SET_OUTPUT_DEVICE, LX_VDEC_DST_BUFF) < 0 ||
-        CALL(mFd, LX_VDEC_SET_CODEC, LX_VDEC_CODEC_H264_HP) < 0 ||
-        CALL(mFd, LX_VDEC_SET_OUTPUT_MEMORY_FORMAT, &raster) < 0) { close(); return false; }
+        CALL(mFd, LX_VDEC_SET_CODEC, chipCodec(codec)) < 0) { close(); return false; }
+    if (mPacked) {
+        // with onRaw the display may need its driver for itself, so only when a picture has to go this way
+        if (!mOnRaw && !openScaler()) { close(); return false; }
+    } else if (CALL(mFd, LX_VDEC_SET_OUTPUT_MEMORY_FORMAT, &raster) < 0) { close(); return false; }
     LX_VDEC_BUFFER_INFO_T input = {};
     if (CALL(mFd, LX_VDEC_INIT, 0) < 0 || CALL(mFd, LX_VDEC_GET_CPB_INFO, &input) < 0) { close(); return false; }
     p = mmap(nullptr, input.size, PROT_READ | PROT_WRITE, MAP_SHARED, mFd, mRingSize);
@@ -84,7 +104,9 @@ bool HwDecoder::open(OnPicture onPicture, OnEnd onEnd) {
 
 void HwDecoder::close() {
     mStop = true;
+    mScaler.quit();
     if (mThread.joinable()) mThread.join();    // it looks at mStop at least once a second
+    mScaler.close();
     if (mInput) munmap(mInput, mInputSize);
     if (mRing) munmap((void*)mRing, mRingSize);
     if (mPool) munmap(mPool, mPoolSize);
@@ -130,6 +152,29 @@ const uint8_t* HwDecoder::cached(unsigned int phys, size_t size) {
     return mPool + c.offset;
 }
 
+void HwDecoder::giveBack(const decoded_buffer_t& f) {
+    unsigned int address = f.addr_y;
+    CALL(mFd, LX_VDEC_UNREF_DECODEBUFFER, &address);
+}
+
+void HwDecoder::toPicture(const decoded_buffer_t& f) {
+    // display_width and _height still have the lines that only fill up the last block, 1088 instead of 1080
+    const int w = f.width - f.crop_left - f.crop_right, h = f.height - f.crop_top - f.crop_bottom;
+    const int left = f.crop_left & ~1, top = f.crop_top & ~1;
+    const uint8_t* y = nullptr;
+    const uint8_t* uv = nullptr;
+    if (w > 0 && h > 0 && left >= 0 && top >= 0 && left + w <= f.stride) {
+        y = cached(f.phys_y, (size_t)f.stride * (top + h));
+        uv = cached(f.phys_cb, (size_t)f.stride * ((top + h + 1) / 2));
+    }
+    if (y && uv) {
+        mOnPicture({(uint64_t)f.timestamp / kTick, y + (size_t)top * f.stride + left,
+                    uv + (size_t)(top / 2) * f.stride + left, f.stride, w, h, f.error_blocks != 0});
+    } else {
+        ALOGE("cannot use picture %dx%d stride %d at %08x", w, h, f.stride, f.phys_y);
+    }
+}
+
 void HwDecoder::run() {
     while (!mStop) {
         LX_VDEC_BUFFER_INFO_T i = {};
@@ -151,29 +196,25 @@ void HwDecoder::run() {
             memcpy(&f, buf + 4, sizeof(f));
 
             if (f.phys_y) {
-                // display_width and _height still have the lines that only fill up the last block, 1088 instead of 1080
-                const int w = f.width - f.crop_left - f.crop_right, h = f.height - f.crop_top - f.crop_bottom;
-                const int left = f.crop_left & ~1, top = f.crop_top & ~1;
-                const uint8_t* y = nullptr;
-                const uint8_t* uv = nullptr;
-                if (w > 0 && h > 0 && left >= 0 && top >= 0 && left + w <= f.stride) {
-                    y = cached(f.phys_y, (size_t)f.stride * (top + h));
-                    uv = cached(f.phys_cb, (size_t)f.stride * ((top + h + 1) / 2));
+                if (mOnRaw && mOnRaw((uint64_t)f.timestamp / kTick, f)) {
+                    // taken
+                } else if (!mPacked) {
+                    toPicture(f);
+                    giveBack(f);
+                } else if ((!mScaler.isOpen() && !openScaler()) || !mScaler.send(f)) {
+                    if (!mStop) ALOGE("the scaler does not take the picture");
+                    giveBack(f);
                 }
-                if (y && uv) {
-                    mOnPicture({(uint64_t)f.timestamp / kTick, y + (size_t)top * f.stride + left,
-                                uv + (size_t)(top / 2) * f.stride + left, f.stride, w, h, f.error_blocks != 0});
-                } else {
-                    ALOGE("cannot use picture %dx%d stride %d at %08x", w, h, f.stride, f.phys_y);
-                }
-                CALL(mFd, LX_VDEC_UNREF_DECODEBUFFER, &f.addr_y);
             }
             if (f.report & (decoded_buffer::DECODED_REPORT_SEQUENCE_INIT_FAILED | decoded_buffer::DECODED_REPORT_NOT_SUPPORTED_STREAM |
                             decoded_buffer::DECODED_REPORT_RESOURCE_BUSY)) {
                 ALOGE("the decoder gave up, report %x", f.report);
                 mOnEnd(true);    // and go on: feed() must not wait for ever
             }
-            if (f.report & decoded_buffer::DECODED_REPORT_EOS) mOnEnd(false);
+            if (f.report & decoded_buffer::DECODED_REPORT_EOS) {
+                mScaler.finish();
+                mOnEnd(false);
+            }
         }
     }
 }

@@ -7,7 +7,16 @@
 #include <C2Component.h>
 #include <util/C2InterfaceHelper.h>
 
+#include "HwDecoder.h"
+
 namespace android {
-std::shared_ptr<C2Component> createLgAvcDec(const std::shared_ptr<C2ReflectorHelper>& helper, c2_node_id_t id);
-std::shared_ptr<C2ComponentInterface> createLgAvcDecInterface(const std::shared_ptr<C2ReflectorHelper>& helper, c2_node_id_t id);
+struct LgCodec { o20n::Codec codec; const char* name; const char* type; };
+inline constexpr LgCodec kLgCodecs[] = {
+    {o20n::Codec::AVC, "c2.lge.avc.decoder", "video/avc"},
+    {o20n::Codec::HEVC, "c2.lge.hevc.decoder", "video/hevc"},
+    {o20n::Codec::VP9, "c2.lge.vp9.decoder", "video/x-vnd.on2.vp9"},
+    {o20n::Codec::AV1, "c2.lge.av1.decoder", "video/av01"},
+};
+std::shared_ptr<C2Component> createLgVideoDec(o20n::Codec codec, const std::shared_ptr<C2ReflectorHelper>& helper, c2_node_id_t id);
+std::shared_ptr<C2ComponentInterface> createLgVideoDecInterface(o20n::Codec codec, const std::shared_ptr<C2ReflectorHelper>& helper, c2_node_id_t id);
 }

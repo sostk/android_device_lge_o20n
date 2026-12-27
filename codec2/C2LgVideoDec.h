@@ -3,6 +3,7 @@
 //
 #pragma once
 
+#include <atomic>
 #include <condition_variable>
 #include <map>
 #include <mutex>
@@ -12,18 +13,19 @@
 #include <SimpleC2Component.h>
 #include <SimpleC2Interface.h>
 
+#include "DirectOut.h"
 #include "HwDecoder.h"
 
 namespace android {
 
-// H.264 in LG's video decoder. The pictures are copied into Android's buffers
-class C2LgAvcDec : public SimpleC2Component {
+// H.264, HEVC, VP9 and AV1 in LG's video decoder. The pictures are copied into Android's buffers, or go
+// straight to the screen (DirectOut.h)
+class C2LgVideoDec : public SimpleC2Component {
 public:
     class IntfImpl;
-    static constexpr char kName[] = "c2.lge.avc.decoder";
 
-    C2LgAvcDec(c2_node_id_t id, const std::shared_ptr<IntfImpl>& intf);
-    ~C2LgAvcDec() override;
+    C2LgVideoDec(o20n::Codec codec, c2_node_id_t id, const std::shared_ptr<IntfImpl>& intf);
+    ~C2LgVideoDec() override;
 
     c2_status_t onInit() override;
     c2_status_t onStop() override;
@@ -39,23 +41,34 @@ private:
         std::unique_ptr<C2Param> size;    // set when the picture size changed
     };
 
+    bool inOrder() const { return mCodec == o20n::Codec::VP9 || mCodec == o20n::Codec::AV1; }    // pictures come out as they went in
     bool startDecoder();
     void stopDecoder();
     void onPicture(const o20n::Picture& p);
+    bool onRaw(uint64_t index, const decoded_buffer_t& f);
+    void setPool(const std::shared_ptr<C2BlockPool>& pool);
+    c2_status_t fetch(C2BlockPool& pool, uint32_t w, uint32_t h, std::shared_ptr<C2GraphicBlock>* block);
+    void done(uint64_t index, Out out, int width, int height);
     bool waitForEnd();
     void giveBack(uint64_t index, Out out);
     void giveBackEmpty(uint64_t olderThan);
 
+    const o20n::Codec mCodec;
     std::shared_ptr<IntfImpl> mIntf;
     o20n::HwDecoder mDecoder;
-    std::vector<uint8_t> mConfig;    // SPS and PPS, sent again with the first picture after every start of the decoder
+    const bool mDirect = mCodec != o20n::Codec::AVC && o20n::DirectOut::wanted();
+    o20n::DirectOut mDirectOut;
+    std::atomic<bool> mCopyOnly = false;    // the app wants to read or draw the pictures
+    std::vector<uint8_t> mConfig;    // SPS and PPS (and VPS), sent again with the first picture after every start of the decoder
     bool mSendConfig = true;
     bool mSignalledEos = false;
 
     std::mutex mLock;    // everything below
     std::condition_variable mCond;
     std::shared_ptr<C2BlockPool> mPool;
+    uint32_t mTicketWidth = 0, mTicketHeight = 0;    // size of the small buffers
     std::set<uint64_t> mWaiting;    // sent to the decoder, no picture yet
+    int mGivingBack = 0;    // out of mWaiting, but Android does not have them yet: the end must not overtake them
     static constexpr uint64_t kNone = ~0ull;
     uint64_t mEosIndex = kNone;    // this job is still in process(), its picture goes to mEosOut
     Out mEosOut;

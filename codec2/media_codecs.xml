@@ -11,5 +11,33 @@
             <Limit name="concurrent-instances" max="1" />
             <Feature name="adaptive-playback" />
         </MediaCodec>
+        <!-- bigger pictures than 1920x1080 come out as 1920x1080, 10 bit as 8 bit -->
+        <MediaCodec name="c2.lge.hevc.decoder" type="video/hevc">
+            <Limit name="size" min="64x64" max="3840x2160" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-1944000" />
+            <Limit name="bitrate" range="1-80000000" />
+            <Limit name="concurrent-instances" max="1" />
+            <Feature name="adaptive-playback" />
+        </MediaCodec>
+        <MediaCodec name="c2.lge.vp9.decoder" type="video/x-vnd.on2.vp9">
+            <Limit name="size" min="64x64" max="3840x2160" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-1944000" />
+            <Limit name="bitrate" range="1-80000000" />
+            <Limit name="concurrent-instances" max="1" />
+            <Feature name="adaptive-playback" />
+        </MediaCodec>
+        <MediaCodec name="c2.lge.av1.decoder" type="video/av01">
+            <Limit name="size" min="64x64" max="3840x2160" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-1944000" />
+            <Limit name="bitrate" range="1-80000000" />
+            <Limit name="concurrent-instances" max="1" />
+            <Feature name="adaptive-playback" />
+        </MediaCodec>
     </Decoders>
 </MediaCodecs>

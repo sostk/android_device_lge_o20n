@@ -9,9 +9,13 @@
 /vendor/lib(64)?/hw/vulkan\.pastel\.so        u:object_r:same_process_hal_file:s0
 /dev/vdec                                     u:object_r:video_device:s0
 /dev/hma                                      u:object_r:video_device:s0
+/dev/vo                                       u:object_r:video_device:s0
+/dev/video70                                  u:object_r:video_device:s0
+/dev/video30                                  u:object_r:video_device:s0
 /vendor/bin/hw/android\.hardware\.media\.c2-service\.o20n u:object_r:mediacodec_exec:s0
 /dev/fwload_.*                                u:object_r:o20n_fwload_device:s0
 /vendor/bin/o20n-fwload                       u:object_r:o20n_fwload_exec:s0
 /vendor/bin/o20n-amp                          u:object_r:o20n_amp_exec:s0
 /vendor/bin/hw/android\.hardware\.tv\.hdmi-service\.o20n u:object_r:hal_tv_hdmi_o20n_exec:s0
 /vendor/bin/hw/android\.hardware\.security\.keymint-service\.nonsecure u:object_r:hal_keymint_default_exec:s0
+/vendor/bin/hw/android\.hardware\.graphics\.composer@2\.1-service\.o20n u:object_r:hal_graphics_composer_default_exec:s0

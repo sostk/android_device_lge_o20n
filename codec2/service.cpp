@@ -61,29 +61,35 @@ public:
     virtual c2_status_t createComponent(
             C2String name,
             std::shared_ptr<C2Component>* const component) override {
-        if (name != kAvcName) return C2_NOT_FOUND;
-        *component = android::createLgAvcDec(mReflectorHelper, mNextId++);
+        o20n::Codec codec;
+        if (!find(name, &codec)) return C2_NOT_FOUND;
+        *component = android::createLgVideoDec(codec, mReflectorHelper, mNextId++);
         return C2_OK;
     }
 
     virtual c2_status_t createInterface(
             C2String name,
             std::shared_ptr<C2ComponentInterface>* const interface) override {
-        if (name != kAvcName) return C2_NOT_FOUND;
-        *interface = android::createLgAvcDecInterface(mReflectorHelper, mNextId++);
+        o20n::Codec codec;
+        if (!find(name, &codec)) return C2_NOT_FOUND;
+        *interface = android::createLgVideoDecInterface(codec, mReflectorHelper, mNextId++);
         return C2_OK;
     }
 
     virtual std::vector<std::shared_ptr<const C2Component::Traits>>
             listComponents() override {
-        auto traits = std::make_shared<C2Component::Traits>();
-        traits->name = kAvcName;
-        traits->domain = C2Component::DOMAIN_VIDEO;
-        traits->kind = C2Component::KIND_DECODER;
-        traits->rank = 128;    // before Android's own decoders, they have 512
-        traits->mediaType = "video/avc";
-        traits->owner = getName();
-        return {traits};
+        std::vector<std::shared_ptr<const C2Component::Traits>> all;
+        for (const android::LgCodec& c : android::kLgCodecs) {
+            auto traits = std::make_shared<C2Component::Traits>();
+            traits->name = c.name;
+            traits->domain = C2Component::DOMAIN_VIDEO;
+            traits->kind = C2Component::KIND_DECODER;
+            traits->rank = 128;    // before Android's own decoders, they have 512
+            traits->mediaType = c.type;
+            traits->owner = getName();
+            all.push_back(traits);
+        }
+        return all;
     }
 
     virtual c2_status_t copyBuffer(
@@ -120,7 +126,12 @@ public:
     }
 
 private:
-    static constexpr char kAvcName[] = "c2.lge.avc.decoder";
+    static bool find(const C2String& name, o20n::Codec* codec) {
+        for (const android::LgCodec& c : android::kLgCodecs) {
+            if (name == c.name) { *codec = c.codec; return true; }
+        }
+        return false;
+    }
     std::atomic<c2_node_id_t> mNextId{1};
 
     class Interface : public C2InterfaceHelper {

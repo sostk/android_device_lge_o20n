@@ -11,7 +11,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "HwScaler.h"
+
 namespace o20n {
+
+enum class Codec { AVC, HEVC, VP9, AV1 };
 
 struct Picture {
     uint64_t index;        // what feed() got with the data of this picture
@@ -24,23 +28,31 @@ struct Picture {
 
 class HwDecoder {
 public:
-    // both are called from the decoder's own thread. The picture's memory goes back when onPicture returns
+    // called from a thread of the decoder, never at the same time. The picture's memory goes back when onPicture returns
     using OnPicture = std::function<void(const Picture&)>;
+    // before that: true = the picture is taken as it is, giveBack() follows later. From the same thread
+    using OnRaw = std::function<bool(uint64_t index, const decoded_buffer_t&)>;
     using OnEnd = std::function<void(bool failed)>;    // after sendEnd(), or when the decoder gave up
 
     ~HwDecoder() { close(); }
-    bool open(OnPicture onPicture, OnEnd onEnd);
+    bool open(Codec codec, OnPicture onPicture, OnEnd onEnd, OnRaw onRaw = nullptr);
     bool feed(const uint8_t* data, size_t size, uint64_t index);    // waits while the input buffer is full
     bool sendEnd();
     void close();
     bool isOpen() const { return mFd >= 0; }
+    void giveBack(const decoded_buffer_t& f);    // from any thread, before close()
 
 private:
     void run();
     void ring(int at, void* to, int n) const;
+    void toPicture(const decoded_buffer_t& f);
+    bool openScaler();
     const uint8_t* cached(unsigned int phys, size_t size);
 
+    HwScaler mScaler;    // all but H.264, those pictures are packed
+    bool mPacked = false;
     OnPicture mOnPicture;
+    OnRaw mOnRaw;
     OnEnd mOnEnd;
     std::thread mThread;
     std::atomic<bool> mStop{false};

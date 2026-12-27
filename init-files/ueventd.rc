@@ -9,6 +9,11 @@
 # video decoder: the decoder, its memory, loading its program
 /dev/vdec             0660  mediacodec  system
 /dev/hma              0660  mediacodec  system
+# HEVC, VP9 and AV1 pictures go through the display hardware
+/dev/vo               0660  mediacodec  graphics
+/dev/video70          0660  mediacodec  system
+# the window on the screen that shows a video
+/dev/video30          0660  system      graphics
 /dev/fwload_*         0600  root    root
 # Bluetooth
 /dev/stpbt            0660  bluetooth  bluetooth
