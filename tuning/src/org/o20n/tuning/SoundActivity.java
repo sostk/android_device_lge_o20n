@@ -9,6 +9,7 @@ public class SoundActivity extends RowsActivity {
     private final EnumMap<Sound.Value, TextView> mValues = new EnumMap<>(Sound.Value.class);
     private TextView mMode;
     private TextView mDolby;
+    private TextView mOptical;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -22,11 +23,17 @@ public class SoundActivity extends RowsActivity {
             mValues.put(v, row(v.title, by -> step(v, by),
                     v == Sound.Value.NIGHT ? () -> step(v, Sound.get(this, v) == 0 ? 1 : -1) : null));
         }
+        mOptical = row(R.string.optical, by -> optical(by > 0), () -> optical(!Sound.optical(this)));
         mDolby = row(R.string.hdmi_dolby, by -> dolby(by > 0), () -> dolby(!Sound.hdmiDolby(this)));
         row(R.string.reset_sound, null, () -> {
             Sound.reset(this);
             show();
         });
+    }
+
+    private void optical(boolean on) {
+        Sound.setOptical(this, on);
+        show();
     }
 
     private void dolby(boolean on) {
@@ -51,6 +58,7 @@ public class SoundActivity extends RowsActivity {
     @Override
     void show() {
         mMode.setText(arrows(getResources().getStringArray(R.array.sound_modes)[Sound.mode(this).ordinal()]));
+        mOptical.setText(arrows(getString(Sound.optical(this) ? R.string.on : R.string.off)));
         mDolby.setText(arrows(getString(Sound.hdmiDolby(this) ? R.string.on : R.string.off)));
         mValues.forEach((v, view) -> view.setText(arrows(shown(v, Sound.get(this, v)))));
     }

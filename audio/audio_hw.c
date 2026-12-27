@@ -1,5 +1,5 @@
 /*
- * Sound of the TV's own speakers and of a soundbar on HDMI 2 (ARC or eARC, stereo PCM). LG's sound chip mixes and plays, Android only fills ALSA card 0, device 6 (webOS plays its
+ * Sound of the TV's own speakers or its optical output, and of a soundbar on HDMI 2 (ARC or eARC, stereo PCM). LG's sound chip mixes and plays, Android only fills ALSA card 0, device 6 (webOS plays its
  * apps there too) and connects that device to one of them with the same mixer controls as webOS:
  * linux/alsa-ext/alsa-ext-sndout.h in the kernel source describes them.
  *
@@ -42,6 +42,7 @@
 #define RETRY_SECONDS 5
 
 #define SPEAKERS 0x01
+#define OPTICAL 0x02
 #define HEADPHONES 0x10
 #define ARC 0x20 /* eARC too, "Sndout EARC OnOff" chooses */
 #define FROM_PCM 0x10 /* the port is then the number of the ALSA device */
@@ -55,6 +56,8 @@
 #define SOUNDBAR_PCM 0
 #define SOUNDBAR_AC3 1 /* Dolby Digital */
 #define SOUNDBAR_EAC3 2 /* and Dolby Digital Plus */
+#define OPTICAL_KEY "o20n_optical" /* from tuning/: 1 plays there instead of on the speakers */
+#define OPTICAL_PROPERTY "persist.vendor.o20n.optical"
 #define DOLBY_KEY "o20n_hdmi_dolby" /* from tuning/: 1 lets HDMI devices send Dolby, hdmi/service.cpp tells them */
 #define DOLBY_PROPERTY "persist.vendor.o20n.hdmi_dolby"
 #define INPUT_LOOK_NS 80000000LL /* after a change of the sample rate the driver says "no sound" for 140 ms */
@@ -74,6 +77,8 @@ struct o20n_audio {
     pthread_mutex_t lock;
     audio_devices_t wanted;
     audio_devices_t connected; /* AUDIO_DEVICE_NONE until the first sound */
+    int output; /* the chip's number of it, 0: none */
+    bool optical; /* instead of the speakers */
     struct o20n_out* out;
     struct o20n_input input;
     pthread_mutex_t tone_lock; /* not the big one: a write holds that until there is room */
@@ -117,8 +122,9 @@ static int get(struct mixer* mixer, const char* name, unsigned int value) {
     return ctl ? mixer_ctl_get_value(ctl, value) : -ENODEV;
 }
 
-static int output_of(audio_devices_t device) {
-    return device == AUDIO_DEVICE_OUT_HDMI_ARC || device == AUDIO_DEVICE_OUT_HDMI_EARC ? ARC : SPEAKERS;
+static int output_of(const struct o20n_audio* dev, audio_devices_t device) {
+    if (device == AUDIO_DEVICE_OUT_HDMI_ARC || device == AUDIO_DEVICE_OUT_HDMI_EARC) return ARC;
+    return dev->optical ? OPTICAL : SPEAKERS;
 }
 
 /* ARC and eARC: stereo, or what comes from the decoder as Dolby again. eARC does the same as ARC then ("set type" 0). */
@@ -171,7 +177,7 @@ static int input_start(struct mixer* mixer, int port, int format, int volume, in
 static void input_off(struct o20n_audio* dev) {
     struct o20n_input* in = &dev->input;
     if (in->on && in->mixer) {
-        input_stop(in->mixer, output_of(dev->connected));
+        input_stop(in->mixer, dev->output);
         ALOGI("HDMI %d: sound off", in->on);
     }
     in->on = 0;
@@ -199,7 +205,7 @@ static void input_look(struct o20n_audio* dev) {
     good = format >= FORMAT_PCM && format <= FORMAT_MPEG;
     if (in->on && (in->on != in->port || in->format != format || in->set_soundbar != in->soundbar)) input_off(dev);
     if (!in->on && good) {
-        if (input_start(in->mixer, in->port, format, in->volume, output_of(dev->connected), in->soundbar)) {
+        if (input_start(in->mixer, in->port, format, in->volume, dev->output, in->soundbar)) {
             in->look_at = now_ns() + RETRY_SECONDS * 1000000000LL;
             return;
         }
@@ -216,10 +222,10 @@ static void input_look(struct o20n_audio* dev) {
 static int connect_output(struct o20n_audio* dev) {
     /* What webOS sends at volume 10 of 100. Android turns the sound down from there. */
     static const uint32_t volume[2] = {0x5c00, 10};
-    int output = output_of(dev->wanted), ret = 0;
+    int output = output_of(dev, dev->wanted), ret = 0;
     struct mixer* mixer;
 
-    if (dev->connected == dev->wanted) return 0;
+    if (dev->connected == dev->wanted && dev->output == output) return 0;
     input_off(dev); /* input_look() connects it to the new output */
     mixer = mixer_open(CARD);
     if (!mixer) {
@@ -228,19 +234,23 @@ static int connect_output(struct o20n_audio* dev) {
     }
     /* all of them: after a restart of the sound service another one may still be on */
     SET("Mute Output", SPEAKERS, 1);
+    SET("Mute Output", OPTICAL, 1);
     SET("Mute Output", HEADPHONES, 1);
     SET("Mute Output", ARC, 1);
     /* the same for the sound of an HDMI input */
     if (dev->connected == AUDIO_DEVICE_NONE && get(mixer, "Adec Open", DECODER * 2 + 1) > 0) {
         input_stop(mixer, SPEAKERS);
         SET("Sndout Disconnect", ARC, FROM_DECODER, DECODER), ret = 0;
+        SET("Sndout Disconnect", OPTICAL, FROM_DECODER, DECODER), ret = 0;
     }
-    if (dev->connected != AUDIO_DEVICE_NONE && output_of(dev->connected) != output) {
-        if (output == SPEAKERS) SET("Sndout ARC OnOff", 0);
-        SET("Sndout Disconnect", output_of(dev->connected), FROM_PCM, DEVICE);
-        SET("Sndout Close", output_of(dev->connected));
+    if (dev->output && dev->output != output) {
+        if (dev->output == ARC) SET("Sndout ARC OnOff", 0);
+        if (dev->output == OPTICAL) SET("Sndout Optic LightOnOff", 0);
+        SET("Sndout Disconnect", dev->output, FROM_PCM, DEVICE);
+        SET("Sndout Close", dev->output);
     }
     dev->connected = AUDIO_DEVICE_NONE;
+    dev->output = 0;
     SET("Gain Input", FROM_PCM, DEVICE, GAIN_0DB);
     SET("Gain Output", output, GAIN_0DB);
     SET("Sndout Open", output);
@@ -249,6 +259,9 @@ static int connect_output(struct o20n_audio* dev) {
         if (!ret) ret = soundbar_format(mixer, SOUNDBAR_PCM);
         SET("Sndout ARC OnOff", dev->wanted == AUDIO_DEVICE_OUT_HDMI_ARC); /* the wire of plain ARC */
         SET("Sndout EARC OnOff", dev->wanted == AUDIO_DEVICE_OUT_HDMI_EARC);
+    } else if (output == OPTICAL) {
+        if (!ret) ret = soundbar_format(mixer, SOUNDBAR_PCM);
+        SET("Sndout Optic LightOnOff", 1);
     } else if (!ret) {
         ret = set(mixer, "LGSE Var Fn009", volume, sizeof(volume));
     }
@@ -257,7 +270,8 @@ static int connect_output(struct o20n_audio* dev) {
     if (ret) return ret;
 
     dev->connected = dev->wanted;
-    ALOGI("connected to %s", output == SPEAKERS ? "the speakers" : dev->wanted == AUDIO_DEVICE_OUT_HDMI_EARC ? "eARC" : "ARC");
+    dev->output = output;
+    ALOGI("connected to %s", output == SPEAKERS ? "the speakers" : output == OPTICAL ? "the optical output" : dev->wanted == AUDIO_DEVICE_OUT_HDMI_EARC ? "eARC" : "ARC");
     if (output == SPEAKERS) property_set("vendor.o20n.sound", "ready");
     return 0;
 }
@@ -511,6 +525,20 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
             ret = -EINVAL;
         }
     }
+    if (str_parms_get_str(parms, OPTICAL_KEY, text, sizeof(text)) >= 0) {
+        if (!strcmp(text, "0") || !strcmp(text, "1")) {
+            pthread_mutex_lock(&dev->lock);
+            dev->optical = text[0] == '1';
+            if (dev->out && dev->out->pcm && connect_output(dev)) {
+                out_stop(dev->out);
+                dev->out->retry_at = now_ns() + RETRY_SECONDS * 1000000000LL;
+            }
+            pthread_mutex_unlock(&dev->lock);
+            property_set(OPTICAL_PROPERTY, text);
+        } else {
+            ret = -EINVAL;
+        }
+    }
     if (str_parms_get_str(parms, DOLBY_KEY, text, sizeof(text)) >= 0) {
         if (!strcmp(text, "0") || !strcmp(text, "1")) property_set(DOLBY_PROPERTY, text);
         else ret = -EINVAL;
@@ -548,6 +576,7 @@ static int adev_open(const hw_module_t* module, const char* name, hw_device_t** 
     pthread_mutex_init(&dev->lock, NULL);
     pthread_mutex_init(&dev->tone_lock, NULL);
     if (property_get(TONE_PROPERTY, tone, "") > 0) tone_parse(tone, &dev->tone);
+    dev->optical = property_get(OPTICAL_PROPERTY, tone, "") > 0 && !strcmp(tone, "1");
     dev->device.common.tag = HARDWARE_DEVICE_TAG;
     dev->device.common.version = AUDIO_DEVICE_API_VERSION_2_0;
     dev->device.common.module = (struct hw_module_t*)module;

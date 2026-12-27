@@ -12,6 +12,7 @@ import java.util.StringJoiner;
  */
 final class Sound {
     private static final String KEY_MODE = "mode";
+    private static final String KEY_OPTICAL = "optical";
     private static final String KEY_HDMI_DOLBY = "hdmi_dolby";
 
     enum Value {
@@ -91,6 +92,16 @@ final class Sound {
         for (Value v : Value.values()) edit.remove(key(context, v));
         edit.apply();
         send(context);
+    }
+
+    /** The optical output instead of the speakers. A soundbar on HDMI goes before both. */
+    static boolean optical(Context context) {
+        return saved(context).getBoolean(KEY_OPTICAL, false);
+    }
+
+    static void setOptical(Context context, boolean on) {
+        saved(context).edit().putBoolean(KEY_OPTICAL, on).apply();
+        context.getSystemService(AudioManager.class).setParameters("o20n_optical=" + (on ? 1 : 0));
     }
 
     /** May HDMI devices send Dolby? Not one of the values: it belongs to the inputs, hdmi/ tells the devices. */

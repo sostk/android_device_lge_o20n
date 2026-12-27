@@ -37,6 +37,7 @@
     <string name="on">On</string>
     <string name="delay">Sound later than the picture</string>
     <string name="ms">%1$d ms</string>
+    <string name="optical">Optical output, not speakers</string>
     <string name="hdmi_dolby">Dolby from HDMI devices</string>
     <string name="reset_sound">Reset the sound settings</string>
 </resources>
