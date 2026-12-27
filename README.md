@@ -22,6 +22,16 @@ Android TV (LineageOS 22.2, Android 15) for the LG OLED C1 from 2021, LG's platf
 | `androidboot.boot_devices=any` | gives the USB drive's partitions their names in `/dev/block/by-name` |
 | `androidboot.selinux=permissive` | the security rules aren't finished |
 
+## Screen
+
+The GPU (or the processor) draws the whole picture, then `gralloc/framebuffer.cpp` shows it:
+
+| `androidboot.o20n.fb_mode=` | How |
+|---|---|
+| nothing | copied by the processor into Arm's block format, works on the TV |
+| `raw` | copied by the processor as plain rows |
+| `direct` | the Mali draws straight into screen memory, nothing is copied. Only together with `androidboot.hardware.vulkan=o20n`, and the kernel needs `FBDEV_IO_SCREENBUF_ALLOC`. Not tried on the TV yet |
+
 ## Video
 
 `codec2/` uses the TV's own decoder. "Right" means every picture has the right checksum.
@@ -42,6 +52,10 @@ MPEG-2 (with MPEG-1) and MPEG-4 are decoded by Android's own software. `androidb
 Changes to Android itself are in `patches/`, the name starts with the folder they belong to:
 
     cd frameworks/av && git apply ../../device/lge/o20n/patches/frameworks_av-no-10bit-av1.patch
+    cd frameworks/base && git apply ../../device/lge/o20n/patches/frameworks_base-no-dropbox-loop.patch
+    cd frameworks/base && git apply ../../device/lge/o20n/patches/frameworks_base-bootanimation-in-time.patch
+
+The last two make the start shorter: no endless error loop before the error log service runs, and the boot animation leaves pictures out when it is late. The home screen waits for its end.
 
 ## Soundbar
 

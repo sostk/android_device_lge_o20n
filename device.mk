@@ -19,6 +19,20 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init-files/o20n-setup.sh:$(TARGET_COPY_OUT_VENDOR)/etc/o20n-setup.sh \
     $(LOCAL_PATH)/init-files/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
+# Compiled at build time. Without a profile the build only checks an app, and then the TV's slow processor interprets it.
+PRODUCT_SYSTEM_SERVER_COMPILER_FILTER := speed
+PRODUCT_DEXPREOPT_SPEED_APPS += \
+    Catapult \
+    ContactsProvider \
+    LeanbackIME \
+    LineageSettingsProvider \
+    MediaProviderLegacy \
+    NetworkStack \
+    PackageInstaller_tv \
+    TvProvider \
+    TvSettingsTwoPanel \
+    TvSystemUI
+
 # Graphics: apps -> ANGLE (OpenGL ES) -> Vulkan. Vulkan is SwiftShader (drawn by the processor) unless the kernel command line
 # has androidboot.hardware.vulkan=o20n, then it is the Mali driver from the vendor tree.
 PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER := true

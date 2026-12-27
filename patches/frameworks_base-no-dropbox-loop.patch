@@ -1,0 +1,14 @@
+diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
+index bf597b0ff..cf2922c1a 100644
+--- a/services/core/java/com/android/server/am/ActivityManagerService.java
++++ b/services/core/java/com/android/server/am/ActivityManagerService.java
+@@ -9828,6 +9828,9 @@ public class ActivityManagerService extends IActivityManager.Stub
+         // otherwise the watchdog may be prevented from resetting the system.
+ 
+         // Bail early if not published yet
++        // Asking for the manager would report its absence as a new error, which ends up here again: an endless loop
++        // until the service starts.
++        if (ServiceManager.checkService(Context.DROPBOX_SERVICE) == null) return;
+         final DropBoxManager dbox;
+         try {
+             dbox = mContext.getSystemService(DropBoxManager.class);

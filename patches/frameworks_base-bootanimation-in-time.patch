@@ -1,0 +1,26 @@
+diff --git a/cmds/bootanimation/BootAnimation.cpp b/cmds/bootanimation/BootAnimation.cpp
+index b43905b19..c740bc93d 100644
+--- a/cmds/bootanimation/BootAnimation.cpp
++++ b/cmds/bootanimation/BootAnimation.cpp
+@@ -1600,9 +1600,21 @@ bool BootAnimation::playAnimation(const Animation& animation) {
+             const bool displayProgress = animation.progressEnabled && (partIdx == (numParts - 1)) &&
+                     android::base::GetIntProperty(PROGRESS_PROP_NAME, 0) != 0;
+ 
++            // The first round of a part that repeats has to load all of its pictures
++            const bool maySkip = (part.count == 1 || frameIdx > 0) && !part.hasFadingPhase() &&
++                    !displayProgress;
++            const nsecs_t roundStart = systemTime();
++
+             for (size_t frameIdxInPart = 0; frameIdxInPart < numFramesInPart; frameIdxInPart++) {
+                 if (shouldStopPlayingPart(part, fadedFramesCount, lastDisplayedProgress)) break;
+ 
++                // Too slow for the frame rate: leave pictures out. The home screen waits until the last part has been
++                // played to its end, so playing every picture late would make the start longer.
++                if (maySkip && frameIdxInPart + 1 < numFramesInPart &&
++                    systemTime() - roundStart > static_cast<nsecs_t>(frameIdxInPart + 1) * frameDuration) {
++                    continue;
++                }
++
+                 // Color progress is
+                 // - the animation progress, normalized from
+                 //   [colorTransitionStart,colorTransitionEnd] to [0, 1] for the dynamic coloring

@@ -5,9 +5,12 @@
  */
 #include <cutils/properties.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <ion/ion.h>
+#include <linux/fb.h>
 #include <log/log.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -15,6 +18,7 @@
 #include <mutex>
 
 #include "gralloc_priv.h"
+#include "screenbuf.h"
 
 // not in libion's headers: heap number and flag of the 4.4 kernel
 static constexpr unsigned kIonSystemHeap = 1u << 0;
@@ -61,6 +65,40 @@ static int bytesPerPixel(int format) {
     }
 }
 
+// Memory that the display can show, for the pictures SurfaceFlinger draws for the whole screen. -1: take normal memory.
+// framebuffer.cpp finds out by itself which kind it gets, the kernel knows its own buffers.
+static int allocForScreen(int width, int height, int stride) {
+    struct Screen {
+        int fd = -1;
+        int width = 0, height = 0;
+    };
+    static const Screen screen = [] {
+        Screen s;
+        if (!screenbuf_wanted()) return s;
+        const int fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
+        fb_var_screeninfo var;
+        fb_fix_screeninfo fix;
+        if (fd < 0 || ioctl(fd, FBIOGET_VSCREENINFO, &var) < 0 || ioctl(fd, FBIOGET_FSCREENINFO, &fix) < 0) {
+            ALOGE("can't ask the screen for memory: %s", strerror(errno));
+            if (fd >= 0) close(fd);
+            return s;
+        }
+        if (strcmp(fix.id, "osd0_fb")) {  // not the TV's driver
+            close(fd);
+            return s;
+        }
+        s.fd = fd;
+        s.width = var.xres;
+        s.height = var.yres;
+        return s;
+    }();
+    if (screen.fd < 0 || width != screen.width || height != screen.height) return -1;
+    const int fd = ioctl(screen.fd, FBDEV_IO_SCREENBUF_ALLOC,
+                         static_cast<unsigned long>(stride) * 4 * (height + kScreenExtraRows));
+    if (fd < 0) ALOGE("no screen memory: %s", strerror(errno));
+    return fd;
+}
+
 static int gralloc_alloc(alloc_device_t*, int width, int height, int format, int usage,
                          buffer_handle_t* outHandle, int* outStride) {
     if (!outHandle || !outStride || width <= 0 || height <= 0) return -EINVAL;
@@ -97,7 +135,12 @@ static int gralloc_alloc(alloc_device_t*, int width, int height, int format, int
     const bool cached = !haveMali || !(usage & gpu);
 
     int fd = -1;
-    const int err = ion_alloc_fd(ionFd(), size, 0, kIonSystemHeap, cached ? kIonFlagCached : 0, &fd);
+    if (haveMali && (usage & GRALLOC_USAGE_HW_FB) &&
+        (format == HAL_PIXEL_FORMAT_RGBA_8888 || format == HAL_PIXEL_FORMAT_RGBX_8888)) {
+        fd = allocForScreen(width, height, stride);
+    }
+    int err = 0;
+    if (fd < 0) err = ion_alloc_fd(ionFd(), size, 0, kIonSystemHeap, cached ? kIonFlagCached : 0, &fd);
     if (err < 0 || fd < 0) {
         ALOGE("no memory for %dx%d format 0x%x (%lld bytes): %s", width, height, format,
               static_cast<long long>(size), strerror(-err));

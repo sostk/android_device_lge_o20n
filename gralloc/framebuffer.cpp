@@ -3,6 +3,7 @@
  *
  * Shows finished pictures on /dev/fb0. The composer service uses this through its framebuffer adapter.
  * Every picture is copied: into the half of the framebuffer that is not on screen, then the halves are switched.
+ * With androidboot.o20n.fb_mode=direct the GPU has drawn into screen memory already, and it is only shown (screenbuf.h).
  */
 #include <cutils/properties.h>
 #include <errno.h>
@@ -19,6 +20,7 @@
 
 #include "afbc.h"
 #include "gralloc_priv.h"
+#include "screenbuf.h"
 #include "video_ticket.h"
 
 // for pan_display, from the TV's kernel (fbdev_kapi.h)
@@ -37,6 +39,8 @@ struct fb_context_t {
     unsigned back;
     bool swapRedBlue;
     bool seeThrough;
+    bool direct;  // show the GPU's memory, no copy
+    bool told;
     bool afbc;  // pictures in Arm's block format, see afbc.h
     std::vector<uint32_t> row;
     std::vector<uint32_t> band;  // 16 rows
@@ -74,6 +78,29 @@ static int fb_clear(framebuffer_device_t* dev) {
     return show_back(ctx);
 }
 
+// 0: it is on the screen, and the picture before it is not any more
+static int show_direct(fb_context_t* ctx, const private_handle_t* h) {
+    if (h->width != int(ctx->var.xres) || h->height != int(ctx->var.yres)) return -EINVAL;
+    const size_t line = size_t(h->stride) * 4;
+    // the size of the dma-buf, h->size is only the picture. Normal memory has no room for more rows
+    const off_t size = lseek(h->fd, 0, SEEK_END);
+    if (size < off_t(line * (h->height + kScreenExtraRows))) return -EINVAL;
+
+    // the rows below the picture: the last one again, like with the block format
+    const off_t last = off_t(line) * (h->height - 1);
+    const off_t from = last & ~off_t(4095);
+    void* map = mmap(nullptr, size - from, PROT_READ | PROT_WRITE, MAP_SHARED, h->fd, from);
+    if (map == MAP_FAILED) return -errno;
+    auto* rows = static_cast<uint8_t*>(map) + (last - from) + line;
+    memcpy(ctx->row.data(), rows - line, ctx->row.size() * 4);
+    for (int i = 0; i < kScreenExtraRows; i++) memcpy(rows + i * line, ctx->row.data(), ctx->row.size() * 4);
+    munmap(map, size - from);
+
+    screenbuf_flip flip = {h->fd, uint32_t(line), SCREENBUF_RGBA};
+    if (ctx->seeThrough) flip.flags |= SCREENBUF_SEE_THROUGH;
+    return ioctl(ctx->fd, FBDEV_IOW_SCREENBUF_FLIP, &flip) < 0 ? -errno : 0;
+}
+
 static int fb_post(framebuffer_device_t* dev, buffer_handle_t buffer) {
     auto* ctx = reinterpret_cast<fb_context_t*>(dev);
     auto* h = private_handle_t::from(buffer);
@@ -84,6 +111,12 @@ static int fb_post(framebuffer_device_t* dev, buffer_handle_t buffer) {
     }
 
     auto* gralloc = reinterpret_cast<const gralloc_module_t*>(dev->common.module);
+    if (ctx->direct) {
+        const int err = show_direct(ctx, h);
+        if (!ctx->told) ALOGI("pictures from the GPU without a copy: %s", err ? strerror(-err) : "yes");
+        ctx->told = true;
+        if (!err) return 0;
+    }
     void* src = nullptr;
     if (const int err = gralloc->lock(gralloc, buffer, GRALLOC_USAGE_SW_READ_OFTEN, 0, 0, h->width,
                                       h->height, &src)) {
@@ -171,7 +204,12 @@ int fb_device_open(const hw_module_t* module, hw_device_t** device) {
     char mode[PROPERTY_VALUE_MAX];
     property_get("ro.boot.o20n.fb_mode", mode, "afbc");
     const bool tv = !strcmp(ctx->fix.id, "osd0_fb");
-    if (tv && strcmp(mode, "raw") && ctx->var.xres % 16 == 0 &&
+    ctx->direct = tv && screenbuf_wanted();
+    if (ctx->direct) {
+        // rows, like the GPU's pictures, also when one has to be copied. With the burn-in protection set right they are
+        // as long as the driver says
+        ctx->page = ctx->len / 2;
+    } else if (tv && strcmp(mode, "raw") && ctx->var.xres % 16 == 0 &&
         afbc::pictureSize(ctx->var.xres, ctx->var.yres) <= ctx->len / 2) {
         ctx->afbc = true;
         ctx->page = ctx->len / 2;
@@ -221,7 +259,7 @@ int fb_device_open(const hw_module_t* module, hw_device_t** device) {
     const_cast<int&>(dev.minSwapInterval) = 1;
     const_cast<int&>(dev.maxSwapInterval) = 1;
     ALOGI("%s: %ux%u, %u picture(s), %s, %s", ctx->fix.id, ctx->var.xres, ctx->var.yres, ctx->pages,
-          ctx->swapRedBlue ? "BGRA" : "RGBA", ctx->afbc ? "blocks" : "rows");
+          ctx->swapRedBlue ? "BGRA" : "RGBA", ctx->direct ? "direct" : ctx->afbc ? "blocks" : "rows");
     *device = &dev.common;
     return 0;
 }
