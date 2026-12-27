@@ -20,6 +20,10 @@ struct VideoTicket {
     int32_t cropLeft, cropRight, cropTop, cropBottom;
     uint32_t y, cb, cr;    // addresses in the decoder's memory
     uint32_t priv;         // with it the kernel finds out how the picture is packed
+    // two half pictures one after the other, like most antenna channels: 1 the upper lines come first, 2 the lower ones, 0 not
+    int32_t interlace;
+    int32_t fields;        // half pictures to show, 2 or 3. 1 if not interlaced
+    int32_t rate, rateBy;  // whole pictures a second, 0: not known
     uint32_t sum;
     uint32_t state;    // written by the composer: kShown = this one is on the screen, all older ones are not needed any more
 
@@ -35,7 +39,8 @@ struct VideoTicket {
         return !memcmp(magic, kMagic, sizeof(magic)) && sum == check() && ours(y) && ours(cb) && ours(cr) && width >= 64 &&
                height >= 64 && width <= 4096 && height <= 2304 && cropLeft >= 0 && cropRight >= 0 && cropTop >= 0 &&
                cropBottom >= 0 && cropLeft < width && cropRight < width && cropTop < height && cropBottom < height &&
-               shownWidth() >= 16 && shownHeight() >= 16;
+               shownWidth() >= 16 && shownHeight() >= 16 && interlace >= 0 && interlace <= 2 && fields >= 1 && fields <= 3 &&
+               rate >= 0 && rate <= 0xffff && rateBy >= 1 && rateBy <= 0xffff;
     }
     int shownWidth() const { return width - cropLeft - cropRight; }
     int shownHeight() const { return height - cropTop - cropBottom; }

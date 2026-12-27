@@ -27,6 +27,7 @@ static_assert(sizeof(vo_write) == 72);
 
 #define VO_SET_FRAMEBUFFER_INFO _IOW('v', 3, struct vo_framebuffer_info)
 #define VO_SET_FRAMERATE_ES _IO('v', 5)
+#define VO_GET_DISPLAYING_QUEUE_SIZE _IOR('v', 9, int)
 #define VO_SET_COLOR_SUBSAMPLE _IO('v', 11)
 #define VO_SET_FRAMERATE_CONTAINER _IO('v', 15)
 #define VO_SET_DE_ID _IO('v', 16)

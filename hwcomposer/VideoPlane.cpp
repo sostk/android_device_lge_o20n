@@ -4,6 +4,7 @@
 #define LOG_TAG "hwcomposer.o20n"
 #include "VideoPlane.h"
 
+#include <cutils/properties.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/videodev2.h>
@@ -22,6 +23,11 @@ constexpr char kWindowDevice[] = "/dev/video30";    // window 0, the whole scree
 constexpr unsigned int kWindowPort = 0;
 // the TV counts its windows in pixels of the panel, whatever size the menus have
 constexpr int kPanelWidth = 3840, kPanelHeight = 2160;
+// With half pictures the display's clock and the video's are never quite the same, and nothing keeps them together. Usually one
+// waits at most. When it is more, one is left out, else they would become more and more, and the decoder needs their memory again
+constexpr int kMostWaiting = 1;
+// Android already waited for the right moment, so every picture may come at once
+constexpr int kAtOnce = 60 << 16 | 1;
 
 // LG's additions to V4L2, linux/v4l2-ext/videodev2-ext.h
 constexpr uint32_t kVsc = V4L2_CID_USER_BASE + 0x2000;
@@ -53,7 +59,8 @@ bool setWindowControl(int fd, uint32_t id, const T& value) {
 }
 }  // namespace
 
-VideoPlane::VideoPlane(int screenWidth, int screenHeight) : mScreenWidth(screenWidth), mScreenHeight(screenHeight) {}
+VideoPlane::VideoPlane(int screenWidth, int screenHeight)
+    : mScreenWidth(screenWidth), mScreenHeight(screenHeight), mFields(property_get_bool("ro.boot.o20n.fields", true)) {}
 
 bool VideoPlane::open() {
     if (mVo >= 0) return true;
@@ -64,8 +71,8 @@ bool VideoPlane::open() {
         ALOGE("/dev/vo or %s: %s", kWindowDevice, strerror(errno));
     } else if (setWindowControl(mWindow, kVscConnectInfo, vsc_connect_info{kFromDecoder, 0, 0, kToDisplay}) &&
                CALL(mVo, VO_SET_DE_ID, 0) >= 0 && CALL(mVo, VO_SET_OUTPUT_PORT, &port) >= 0 && CALL(mVo, VO_SET_FREERUN, 1) >= 0) {
-        CALL(mVo, VO_SET_FRAMERATE_ES, 60 << 16 | 1);
-        CALL(mVo, VO_SET_FRAMERATE_CONTAINER, 60 << 16 | 1);
+        mRate = 0;
+        mInterlaced = false;
         return true;
     }
     hide();
@@ -87,6 +94,23 @@ void VideoPlane::hide() {
     mNumber = 0;
     mWidth = mHeight = mStride = 0;
     mIn = mOut = {};
+}
+
+// Half pictures follow the display's own clock, that needs the true rate: at 60 a second it would show the first half again before
+// the next picture comes, and things that move would jump back. Films between them stay at that rate, too.
+void VideoPlane::setRate(const VideoTicket& t) {
+    int rate = kAtOnce;
+    mInterlaced |= mFields && t.interlace;
+    if (mInterlaced) {
+        int n = t.rate, by = t.rateBy;
+        if (n > 31 * by) n % 2 ? by *= 2 : n /= 2;    // some count the halves
+        rate = n >= 23 * by && n <= 31 * by && by <= 0xffff ? n << 16 | by : 25 << 16 | 1;
+    }
+    if (rate == mRate) return;
+    CALL(mVo, VO_SET_FRAMERATE_ES, (unsigned int)rate);
+    CALL(mVo, VO_SET_FRAMERATE_CONTAINER, (unsigned int)rate);
+    if (mInterlaced) ALOGI("half pictures, %s first, %d/%d pictures a second", t.interlace == 2 ? "lower" : "upper", (unsigned int)rate >> 16, rate & 0xffff);
+    mRate = rate;
 }
 
 bool VideoPlane::setWindow(const Rect& in, int width, int height, const Rect& out) {
@@ -130,11 +154,19 @@ bool VideoPlane::show(const VideoTicket& t, const hwc_frect_t& from, const hwc_r
     }
 
     if (t.number != mNumber) {
+        if (newSize) mInterlaced = false;
+        setRate(t);
+        int waiting = 0;
+        if (mInterlaced && mNumber && !newSize && CALL(mVo, VO_GET_DISPLAYING_QUEUE_SIZE, &waiting) >= 0 && waiting > kMostWaiting) {
+            mNumber = t.number;
+            return true;
+        }
         vo_write p = {};
         p.priv = t.number;
         p.pts = (int64_t)(t.number % 1000000) * 1000000;
         p.crop_left = t.cropLeft; p.crop_right = t.cropRight; p.crop_top = t.cropTop; p.crop_bottom = t.cropBottom;
-        p.display_period = 1;
+        p.interlace = mFields ? t.interlace : 0;    // the kernel counts them like the ticket
+        p.display_period = p.interlace ? t.fields : 1;
         p.multi_picture_index = -1;
         p.addr_y = t.y; p.addr_cb = t.cb; p.addr_cr = t.cr;
         p.flags = 1;    // Android already waited for the right moment

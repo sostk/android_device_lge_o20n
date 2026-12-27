@@ -24,6 +24,7 @@ private:
         bool operator==(const Rect&) const = default;
     };
     bool open();
+    void setRate(const VideoTicket& t);
     bool setWindow(const Rect& in, int width, int height, const Rect& out);
 
     const int mScreenWidth, mScreenHeight;
@@ -31,4 +32,7 @@ private:
     uint64_t mNumber = 0;    // the one that is shown, 0: none
     int mWidth = 0, mHeight = 0, mStride = 0;
     Rect mIn = {}, mOut = {};
+    const bool mFields;     // half pictures as such, off with androidboot.o20n.fields=0
+    int mRate = 0;          // as VO_SET_FRAMERATE_ES wants it
+    bool mInterlaced = false;    // since this video started
 };

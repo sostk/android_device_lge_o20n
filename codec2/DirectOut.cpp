@@ -28,6 +28,7 @@ namespace {
 constexpr size_t kTicketSize = 4096;
 constexpr int64_t kStuck = 200;    // ms without any news
 constexpr int64_t kStillShown = 50;    // ms. The screen changes a bit after the composer said so
+constexpr int64_t kFieldsShown = 120;    // with half pictures a picture takes 40 ms, and one is always waiting
 
 int64_t nowMs() { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000ll + t.tv_nsec / 1000000; }
 
@@ -74,6 +75,17 @@ bool DirectOut::canShow(const std::shared_ptr<C2GraphicBlock>& block) {
     return b.h && b.h->format == HAL_PIXEL_FORMAT_YV12 && (size_t)b.h->size >= kTicketSize && (b.h->usage & GRALLOC_USAGE_HW_COMPOSER);
 }
 
+// The display shows the halves one after the other and makes whole pictures of them. LG's display driver takes the rate in 16 bits
+static void setFields(VideoTicket& t, const decoded_buffer_t& f) {
+    const bool top = f.interlace == decoded_buffer_t::decoded_buffer_interlace_top_first;
+    t.interlace = top ? 1 : f.interlace == decoded_buffer_t::decoded_buffer_interlace_bottom_first ? 2 : 0;
+    t.fields = !t.interlace ? 1 : (f.display_period & 7) == 3 ? 3 : 2;
+    int n = f.framerate_num, by = f.framerate_den;
+    while (n > 0xffff || by > 0xffff) { n = (n + 1) / 2; by = (by + 1) / 2; }
+    if (n <= 0 || by <= 0) { n = 0; by = 1; }
+    t.rate = n; t.rateBy = by;
+}
+
 bool DirectOut::put(const std::shared_ptr<C2GraphicBlock>& block, const decoded_buffer_t& f) {
     Handle b(block);
     if (!b.h) return false;
@@ -101,6 +113,7 @@ bool DirectOut::put(const std::shared_ptr<C2GraphicBlock>& block, const decoded_
     t.cropLeft = f.crop_left; t.cropRight = f.crop_right; t.cropTop = f.crop_top; t.cropBottom = f.crop_bottom;
     t.y = f.addr_y; t.cb = f.addr_cb; t.cr = f.addr_cr;
     t.priv = f.vdec_priv;
+    setFields(t, f);
     t.state = VideoTicket::kWaiting;
     t.sum = t.check();
     if (!t.valid()) {
@@ -152,7 +165,7 @@ void DirectOut::run() {
         for (auto i = mOut.begin(); i != mOut.end();) {
             if (!i->doneAt && i->number < shown) i->doneAt = now;
             auto n = std::next(i);
-            if (i->doneAt && now - i->doneAt >= kStillShown) back.splice(back.end(), mOut, i);
+            if (i->doneAt && now - i->doneAt >= (i->f.interlace == decoded_buffer_t::decoded_buffer_interlace_none ? kStillShown : kFieldsShown)) back.splice(back.end(), mOut, i);
             i = n;
         }
         if (!back.empty()) {
