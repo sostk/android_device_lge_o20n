@@ -16,6 +16,14 @@ final class Clock {
         return mLast * 100 / 9;
     }
 
+    /** The same for a stream that may have wrong times: they don't change anything here. UNSET before the first of the others. */
+    synchronized long near(long pts) {
+        if (mLast < 0) return UNSET;
+        long step = (pts - mLast + WRAP / 2) % WRAP;
+        if (step < 0) step += WRAP;
+        return (mLast + step - WRAP / 2) * 100 / 9;
+    }
+
     /** "media" plays at the time "at" of System.nanoTime(), and nothing after "end" is there yet. */
     synchronized void set(long media, long at, long end) {
         mMedia = media;

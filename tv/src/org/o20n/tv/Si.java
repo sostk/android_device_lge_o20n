@@ -78,7 +78,7 @@ final class Si {
         String name = "";
     }
 
-    enum Codec { MPEG2, H264, HEVC, MP2, AC3, EAC3, AAC, LATM }
+    enum Codec { MPEG2, H264, HEVC, MP2, AC3, EAC3, AAC, LATM, TELETEXT, DVBSUB }
 
     static final class Stream {
         int pid;
@@ -86,9 +86,26 @@ final class Si {
         String language = "";
         /** For people who can't see the picture. */
         boolean description;
+        /** Of subtitles: the page, and a second one that can hold what several languages share. */
+        int page, ancillary;
+        /** Subtitles that also say what can be heard. */
+        boolean hearing;
 
         boolean video() {
             return codec.ordinal() <= Codec.HEVC.ordinal();
+        }
+
+        boolean subtitle() {
+            return codec.ordinal() >= Codec.TELETEXT.ordinal();
+        }
+
+        boolean sound() {
+            return !video() && !subtitle();
+        }
+
+        /** The same as long as the channel is made the same way. */
+        String id() {
+            return subtitle() ? pid + "/" + Integer.toHexString(page) : "" + pid;
         }
     }
 
@@ -158,7 +175,22 @@ final class Si {
                 case 0x87 -> Codec.EAC3;
                 default -> null;
             };
+            List<Stream> subtitles = new ArrayList<>();
+            int[] teletext = {-1};
             descriptors(d, from, to, (tag, at, length) -> {
+                if (type == 6 && tag == 0x56) {
+                    teletext[0] = length >= 3 ? at : 0;
+                    for (int k = at; k + 5 <= at + length; k += 5) {
+                        int kind = d[k + 3] >> 3 & 31, magazine = d[k + 3] & 7;
+                        if (kind != 2 && kind != 5) continue;    // a page to read
+                        subtitles.add(subtitle(d, k, stream.pid, Codec.TELETEXT, (magazine == 0 ? 8 : magazine) << 8 | d[k + 4] & 0xff, 0, kind == 5));
+                    }
+                }
+                if (type == 6 && tag == 0x59) {
+                    for (int k = at; k + 8 <= at + length; k += 8) {
+                        subtitles.add(subtitle(d, k, stream.pid, Codec.DVBSUB, u16(d, k + 4), u16(d, k + 6), (d[k + 3] & 0xf0) == 0x20));
+                    }
+                }
                 if (type == 6 && tag == 0x6a) stream.codec = Codec.AC3;
                 if (type == 6 && tag == 0x7a) stream.codec = Codec.EAC3;
                 if (type == 6 && tag == 0x7c && stream.codec == null) stream.codec = Codec.AAC;
@@ -167,9 +199,26 @@ final class Si {
                     stream.description = d[at + 3] == 3;
                 }
             });
+            if (teletext[0] >= 0 && subtitles.isEmpty()) {
+                // teletext that doesn't say where its subtitles are: in Australia always here
+                byte[] english = {'e', 'n', 'g'};
+                subtitles.add(subtitle(teletext[0] > 0 ? d : english, teletext[0], stream.pid, Codec.TELETEXT, 0x801, 0, false));
+            }
+            out.addAll(subtitles);
             if (stream.codec != null) out.add(stream);
         }
         return out;
+    }
+
+    private static Stream subtitle(byte[] d, int language, int pid, Codec codec, int page, int ancillary, boolean hearing) {
+        Stream s = new Stream();
+        s.pid = pid;
+        s.codec = codec;
+        s.language = new String(d, language, 3, StandardCharsets.ISO_8859_1).trim();
+        s.page = page;
+        s.ancillary = ancillary;
+        s.hearing = hearing;
+        return s;
     }
 
     static List<Service> sdt(Section[] sections) {

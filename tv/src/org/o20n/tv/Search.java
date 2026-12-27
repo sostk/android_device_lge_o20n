@@ -72,7 +72,7 @@ final class Search {
             boolean video = false, sound = false;
             for (Si.Stream stream : Si.pmt(pmt[0])) {
                 video |= stream.video();
-                sound |= !stream.video();
+                sound |= stream.sound();
             }
             if (!video && !sound) continue;    // only data
             Channel c = new Channel();

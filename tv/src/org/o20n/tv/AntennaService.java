@@ -7,6 +7,7 @@ import android.media.tv.TvTrackInfo;
 import android.net.Uri;
 import android.util.Log;
 import android.view.Surface;
+import android.view.View;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,11 +26,16 @@ public class AntennaService extends TvInputService {
         private String mSoundTrack;
         private Frames.Shape mShape;
         private int mVideoPid = -1;
+        /** The chosen subtitles, and whether subtitles are switched on at all. */
+        private String mSubtitle;
+        private boolean mCaptions = true;
+        private final SubtitleView mView;
 
         AntennaSession(Context context) {
             super(context);
             mContext = context;
             mPlayer = new Player(context, this);
+            mView = new SubtitleView(context);
         }
 
         @Override
@@ -53,7 +59,9 @@ public class AntennaService extends TvInputService {
             }
             synchronized (this) {
                 mShape = null;
+                mSubtitle = null;
             }
+            wantSubtitle();
             notifyVideoUnavailable(TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING);
             mPlayer.play(found.get(0));
             notifyContentAllowed();
@@ -62,13 +70,48 @@ public class AntennaService extends TvInputService {
 
         @Override
         public boolean onSelectTrack(int type, String id) {
+            if (type == TvTrackInfo.TYPE_SUBTITLE) {
+                synchronized (this) {
+                    if (id != null && mTracks.stream().noneMatch(t -> t.getType() == type && t.getId().equals(id))) return false;
+                    mSubtitle = id;
+                }
+                wantSubtitle();
+                notifyTrackSelected(type, id);
+                return true;
+            }
             if (type != TvTrackInfo.TYPE_AUDIO || id == null) return false;
             mPlayer.sound(Integer.parseInt(id));
             return true;
         }
 
         @Override
-        public void onSetCaptionEnabled(boolean enabled) {}
+        public void onSetCaptionEnabled(boolean enabled) {
+            synchronized (this) {
+                mCaptions = enabled;
+            }
+            wantSubtitle();
+        }
+
+        /** The view over the picture is only there while it is needed. */
+        private void wantSubtitle() {
+            String id;
+            synchronized (this) {
+                id = mCaptions ? mSubtitle : null;
+            }
+            mPlayer.subtitle(id);
+            setOverlayViewEnabled(id != null);
+        }
+
+        @Override
+        public View onCreateOverlayView() {
+            if (mView.getParent() instanceof android.view.ViewGroup before) before.removeView(mView);
+            return mView;
+        }
+
+        @Override
+        public void subtitle(SubtitleOut.Page page) {
+            mView.show(page);
+        }
 
         @Override
         public void onRelease() {
@@ -83,6 +126,12 @@ public class AntennaService extends TvInputService {
             for (Si.Stream s : streams) {
                 if (s.video()) {
                     if (mVideoPid < 0) mVideoPid = s.pid;
+                    continue;
+                }
+                if (s.subtitle()) {
+                    TvTrackInfo.Builder t = new TvTrackInfo.Builder(TvTrackInfo.TYPE_SUBTITLE, s.id()).setHardOfHearing(s.hearing);
+                    if (!s.language.isEmpty()) t.setLanguage(s.language);
+                    mTracks.add(t.build());
                     continue;
                 }
                 TvTrackInfo.Builder t = new TvTrackInfo.Builder(TvTrackInfo.TYPE_AUDIO, "" + s.pid)
@@ -111,6 +160,7 @@ public class AntennaService extends TvInputService {
             notifyTracksChanged(all);
             if (mVideoPid >= 0) notifyTrackSelected(TvTrackInfo.TYPE_VIDEO, "" + mVideoPid);
             notifyTrackSelected(TvTrackInfo.TYPE_AUDIO, mSoundTrack);
+            notifyTrackSelected(TvTrackInfo.TYPE_SUBTITLE, mSubtitle);
         }
 
         @Override

@@ -23,6 +23,9 @@ final class Player {
 
         void playing(boolean video);
 
+        /** What is over the picture from now on. */
+        void subtitle(SubtitleOut.Page page);
+
         void trouble(Trouble t);
 
         /** Another app took the tuner. */
@@ -41,7 +44,10 @@ final class Player {
     private Channel mChannel;
     private List<Si.Stream> mStreams = List.of();
     private int mPmtVersion, mPreferred = -1, mRound;
-    private Reader mVideoReader, mSoundReader;
+    private Reader mVideoReader, mSoundReader, mTextReader;
+    /** The id of the wanted subtitles, null for none. */
+    private String mWantedText;
+    private SubtitleOut mText;
     private Clock mClock = new Clock();
     private PictureOut mPictures;
     private volatile SoundOut mSound;
@@ -103,6 +109,32 @@ final class Player {
             startSound();
             mEvents.tracks(mStreams, soundPid());
         });
+    }
+
+    /** The wanted subtitles, null for none. They stay the wish on the next channel, whose ids are others. */
+    void subtitle(String id) {
+        mHandler.post(() -> {
+            if (java.util.Objects.equals(id, mWantedText)) return;
+            mWantedText = id;
+            stopText();
+            startText();
+        });
+    }
+
+    private void startText() {
+        for (Si.Stream s : mStreams) {
+            if (!s.subtitle() || !s.id().equals(mWantedText)) continue;
+            mText = new SubtitleOut(mClock, s, mEvents::subtitle);
+            mTextReader = new Reader("tv-read-text", s.pid, new Pes(mText::add), false);
+            return;
+        }
+    }
+
+    private void stopText() {
+        if (mTextReader != null) mTextReader.end();
+        mTextReader = null;
+        if (mText != null) mText.end();
+        mText = null;
     }
 
     void release() {
@@ -187,6 +219,7 @@ final class Player {
         mEvents.tracks(mStreams, soundPid());
         if (video != null) startVideo(video);
         startSound();
+        startText();
         if (video == null && soundPid() >= 0) mEvents.playing(false);
         if (mGuide == null) mGuide = new Guide(mContext, mTuner, mChannel.transport, mChannel.network);
     }
@@ -194,7 +227,7 @@ final class Player {
     private int soundPid() {
         int first = -1;
         for (Si.Stream s : mStreams) {
-            if (s.video()) continue;
+            if (!s.sound()) continue;
             if (s.pid == mPreferred) return s.pid;
             if (first < 0 && !s.description) first = s.pid;
         }
@@ -234,7 +267,7 @@ final class Player {
                 mEvents.shape(shape);
             }
         });
-        mVideoReader = new Reader("tv-read-video", s.pid, new Pes(frames::add));
+        mVideoReader = new Reader("tv-read-video", s.pid, new Pes(frames::add), true);
     }
 
     private void startSound() {
@@ -243,7 +276,7 @@ final class Player {
             if (s.pid != pid) continue;
             mSound = new SoundOut(mClock, s.codec, mVolume);
             mSound.start();
-            mSoundReader = new Reader("tv-read-sound", pid, new Pes(mSound::add));
+            mSoundReader = new Reader("tv-read-sound", pid, new Pes(mSound::add), true);
         }
     }
 
@@ -264,6 +297,7 @@ final class Player {
     }
 
     private void stopStreams() {
+        stopText();
         if (mVideoReader != null) mVideoReader.end();
         mVideoReader = null;
         if (mPictures != null) mPictures.end();
@@ -311,10 +345,13 @@ final class Player {
     private final class Reader extends Thread {
         private final ParcelFileDescriptor mDemux;
         private final Pes mPes;
+        private final boolean mCounts;
         private volatile boolean mStop;
 
-        Reader(String name, int pid, Pes pes) {
+        /** counts: without this stream there is no signal. */
+        Reader(String name, int pid, Pes pes, boolean counts) {
             super(name);
+            mCounts = counts;
             mPes = pes;
             mDemux = mTuner.demux();
             int r = mDemux == null ? -1 : Native.packets(mDemux.getFd(), pid);
@@ -337,7 +374,7 @@ final class Player {
                 int n = Native.read(mDemux.getFd(), b, 100);
                 if (n > 0) {
                     mPes.add(b, n);
-                    mHeard = SystemClock.elapsedRealtime();
+                    if (mCounts) mHeard = SystemClock.elapsedRealtime();
                 } else if (n < 0) {
                     if (errors++ % 50 == 0) Log.w(Tuner.TAG, getName() + ": " + n + ", " + errors + " times");
                     mPes.reset();
