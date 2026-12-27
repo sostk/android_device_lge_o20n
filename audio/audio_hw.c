@@ -99,6 +99,7 @@ struct o20n_out {
     struct o20n_audio* dev;
     struct pcm* pcm; /* NULL in standby */
     int64_t retry_at;
+    int64_t silent_until; /* without a sound device: when the last sound would have ended */
     uint64_t written; /* frames, survives standby */
     struct tone tone;
     int16_t toned[PERIOD * 2];
@@ -368,6 +369,18 @@ static int out_play(struct o20n_out* out, const int16_t* sound, size_t frames) {
     return 0;
 }
 
+/* Takes as long as the sound would, also over many calls: the time between them counts too */
+static void out_pretend(struct o20n_out* out, size_t frames) {
+    int64_t now = now_ns();
+    struct timespec t;
+
+    if (out->silent_until < now - 200000000LL) out->silent_until = now;
+    out->silent_until += frames * 1000000000LL / RATE;
+    t.tv_sec = out->silent_until / 1000000000LL;
+    t.tv_nsec = out->silent_until % 1000000000LL;
+    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, NULL) == EINTR) {}
+}
+
 static ssize_t out_write(struct audio_stream_out* stream, const void* buffer, size_t bytes) {
     struct o20n_out* out = (struct o20n_out*)stream;
     size_t frames = bytes / audio_stream_out_frame_size(stream);
@@ -384,7 +397,7 @@ static ssize_t out_write(struct audio_stream_out* stream, const void* buffer, si
     out->written += frames;
     pthread_mutex_unlock(&out->dev->lock);
     /* no sound, but Android's clock has to go on: videos follow it */
-    if (ret) usleep(frames * 1000000LL / RATE);
+    if (ret) out_pretend(out, frames);
     return bytes;
 }
 
