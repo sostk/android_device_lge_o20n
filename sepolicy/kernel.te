@@ -6,3 +6,5 @@ userdebug_or_eng(`
   allow kernel self:process setcurrent;
   allow kernel su:process dyntransition;
 ')
+# Wi-Fi and Bluetooth come back after a USB reset: then the kernel itself reads their firmware from /vendor/firmware
+r_dir_file(kernel, vendor_file)
