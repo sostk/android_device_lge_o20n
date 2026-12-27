@@ -37,9 +37,7 @@ struct fb_context_t {
     unsigned back;
     bool swapRedBlue;
     bool seeThrough;
-    bool afbc;       // pictures in Arm's block format, see afbc.h
-    unsigned order;  // of the tiles in a block
-    bool test;       // test picture instead of the real one
+    bool afbc;  // pictures in Arm's block format, see afbc.h
     std::vector<uint32_t> row;
     std::vector<uint32_t> band;  // 16 rows
 };
@@ -74,25 +72,6 @@ static int fb_clear(framebuffer_device_t* dev) {
         memset(dst, 0, ctx->line * ctx->var.yres);
     }
     return show_back(ctx);
-}
-
-// Three columns, each with the left third of the real picture in another tile order: the one that can be read is right.
-// Above: 1, 2 or 3 white squares. Below: red, green, blue, white, grey, black. Colors as the display takes them (BGRA).
-static void test_row(uint32_t* line, unsigned w, unsigned y) {
-    const unsigned column = w / 3;
-    memcpy(line + column, line, column * 4);
-    memcpy(line + 2 * column, line, column * 4);
-    if (y >= 32 && y < 96) {
-        for (unsigned c = 0; c < 3; c++) {
-            for (unsigned n = 0; n <= c; n++) {
-                std::fill_n(line + c * column + 128 + n * 96, 64, 0xffffffffu);
-            }
-        }
-    } else if (y >= 928 && y < 1040) {
-        static const uint32_t colors[] = {0xffff0000, 0xff00ff00, 0xff0000ff,
-                                          0xffffffff, 0xff808080, 0xff000000};
-        for (unsigned x = 0; x < w; x++) line[x] = colors[std::min(x / (w / 6), 5u)];
-    }
 }
 
 static int fb_post(framebuffer_device_t* dev, buffer_handle_t buffer) {
@@ -138,11 +117,8 @@ static int fb_post(framebuffer_device_t* dev, buffer_handle_t buffer) {
                 uint32_t* line = ctx->band.data() + size_t(i) * w;
                 // the display takes a few rows more than the panel has: repeat the last one
                 read_row(std::min(y + i, height - 1), line);
-                if (ctx->test) test_row(line, w, y + i);
             }
-            afbc::writeBlocks(out, ctx->band.data(), w, [ctx, w](unsigned x) {
-                return ctx->test ? std::min(x / (w / 3), afbc::kOrders - 1) : ctx->order;
-            });
+            afbc::writeBlocks(out, ctx->band.data(), w);
         }
     } else {
         for (unsigned y = 0; y < height; y++) {
@@ -198,8 +174,6 @@ int fb_device_open(const hw_module_t* module, hw_device_t** device) {
     if (tv && strcmp(mode, "raw") && ctx->var.xres % 16 == 0 &&
         afbc::pictureSize(ctx->var.xres, ctx->var.yres) <= ctx->len / 2) {
         ctx->afbc = true;
-        ctx->order = std::min<unsigned>(property_get_int32("ro.boot.o20n.fb_order", 0), afbc::kOrders - 1);
-        ctx->test = property_get_bool("ro.boot.o20n.fb_test", false);
         ctx->page = ctx->len / 2;
     } else if (tv) {
         // The TV's display steps 1940 pixels from row to row, not the 1920 that the driver tells (its picture is a bit bigger than

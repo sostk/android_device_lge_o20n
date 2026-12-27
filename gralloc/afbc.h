@@ -13,13 +13,8 @@
 
 namespace afbc {
 
-// Which tile (row * 4 + column) is stored 1st, 2nd... Arm doesn't publish the order, the test picture shows which one is right.
-constexpr unsigned kOrders = 3;
-constexpr uint8_t kOrder[kOrders][16] = {
-        {5, 1, 0, 4, 8, 12, 13, 9, 10, 14, 15, 11, 7, 3, 2, 6},
-        {0, 1, 5, 4, 2, 3, 7, 6, 10, 11, 15, 14, 8, 9, 13, 12},
-        {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
-};
+// Which tile (row * 4 + column) is stored 1st, 2nd... Arm doesn't publish this. Measured on the TV with a test picture.
+constexpr uint8_t kOrder[16] = {5, 4, 0, 1, 2, 3, 7, 6, 10, 11, 15, 14, 13, 12, 8, 9};
 
 constexpr size_t blocks(unsigned size) { return (size + 15) / 16; }
 constexpr size_t headerSize(unsigned w, unsigned h) {
@@ -44,15 +39,13 @@ inline void writeHeader(uint8_t* picture, unsigned w, unsigned h) {
     }
 }
 
-// rows: 16 rows of w pixels, w a multiple of 16. out: the place of this row of blocks. order(x) = order for the block at x
-template <typename Order>
-inline void writeBlocks(uint8_t* out, const uint32_t* rows, unsigned w, Order order) {
+// rows: 16 rows of w pixels, w a multiple of 16. out: the place of this row of blocks.
+inline void writeBlocks(uint8_t* out, const uint32_t* rows, unsigned w) {
     uint32_t block[256];
     for (unsigned x = 0; x < w; x += 16) {
-        const uint8_t* tiles = kOrder[order(x)];
         uint32_t* p = block;
         for (unsigned i = 0; i < 16; i++) {
-            const uint32_t* tile = rows + size_t(tiles[i] >> 2) * 4 * w + x + (tiles[i] & 3) * 4;
+            const uint32_t* tile = rows + size_t(kOrder[i] >> 2) * 4 * w + x + (kOrder[i] & 3) * 4;
             for (unsigned y = 0; y < 4; y++, p += 4) memcpy(p, tile + size_t(y) * w, 16);
         }
         memcpy(out, block, sizeof(block));
