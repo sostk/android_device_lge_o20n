@@ -1,5 +1,5 @@
 diff --git a/lmkd.cpp b/lmkd.cpp
-index 54129c7..6fce609 100644
+index 54129c7..f1d9177 100644
 --- a/lmkd.cpp
 +++ b/lmkd.cpp
 @@ -1864,7 +1864,14 @@ static int zoneinfo_parse(struct zoneinfo *zi) {
@@ -27,3 +27,83 @@ index 54129c7..6fce609 100644
                      ALOGE("%s parse error", file_data.filename);
                      return -1;
                  }
+@@ -2027,6 +2034,22 @@ static bool vmstat_parse_line(char *line, union vmstat *vs) {
+     if (match_res == PARSE_SUCCESS) {
+         vs->arr[field_idx] = val;
+     }
++    if (match_res == NO_MATCH) {
++        /* Kernels before 4.8 count these for every zone: pgscan_kswapd_normal, pgscan_kswapd_movable... */
++        static const struct {
++            const char* prefix;
++            enum vmstat_field field;
++        } per_zone[] = {
++            {"pgscan_kswapd_", VS_PGSCAN_KSWAPD},
++            {"pgscan_direct_", VS_PGSCAN_DIRECT},
++            {"pgrefill_", VS_PGREFILL},
++        };
++        for (const auto& z : per_zone) {
++            if (!strncmp(cp, z.prefix, strlen(z.prefix)) && parse_int64(ap, &val)) {
++                vs->arr[z.field] += val;
++            }
++        }
++    }
+     return (match_res != PARSE_FAIL);
+ }
+ 
+@@ -3065,6 +3088,33 @@ no_kill:
+     }
+ }
+ 
++/* The new strategy for kernels without PSI triggers: vmpressure only says when to look */
++static bool new_strategy_on_vmpressure() {
++    return GET_LMK_PROPERTY(bool, "use_new_strategy", false);
++}
++
++static void mp_event_vmpressure(int data, uint32_t events, struct polling_params *poll_params) {
++    static struct timespec last_run_tm;
++    struct timespec curr_tm;
++    uint64_t evcount;
++
++    /* The events stay pending until they are read */
++    for (int lvl = VMPRESS_LEVEL_LOW; lvl < VMPRESS_LEVEL_COUNT; lvl++) {
++        if (mpevfd[lvl] >= 0) {
++            TEMP_FAILURE_RETRY(read(mpevfd[lvl], &evcount, sizeof(evcount)));
++        }
++    }
++
++    /* While the kernel reclaims there are far more events than there is news */
++    clock_gettime(CLOCK_MONOTONIC_COARSE, &curr_tm);
++    if (events && get_time_diff_ms(&last_run_tm, &curr_tm) < PSI_POLL_PERIOD_LONG_MS) {
++        poll_params->update = POLLING_START;
++        return;
++    }
++    last_run_tm = curr_tm;
++    mp_event_psi(data, events, poll_params);
++}
++
+ static std::string GetCgroupAttributePath(const char* attr) {
+     std::string path;
+     if (!CgroupGetAttributePath(attr, &path)) {
+@@ -3572,7 +3622,8 @@ static bool init_mp_common(enum vmpressure_level level) {
+     epev.events = EPOLLIN;
+     /* use data to store event level */
+     vmpressure_hinfo[level_idx].data = level_idx;
+-    vmpressure_hinfo[level_idx].handler = mp_event_common;
++    vmpressure_hinfo[level_idx].handler =
++            new_strategy_on_vmpressure() ? mp_event_vmpressure : mp_event_common;
+     epev.data.ptr = (void *)&vmpressure_hinfo[level_idx];
+     ret = epoll_ctl(epollfd, EPOLL_CTL_ADD, evfd, &epev);
+     if (ret == -1) {
+@@ -3626,7 +3677,11 @@ static bool init_monitors() {
+     if (!use_psi_monitors &&
+         (!init_mp_common(VMPRESS_LEVEL_LOW) ||
+         !init_mp_common(VMPRESS_LEVEL_MEDIUM) ||
+-        !init_mp_common(VMPRESS_LEVEL_CRITICAL))) {
++        /*
++         * In the new strategy critical means that everything stood still for a while, and even
++         * the app on the screen may be killed. In vmpressure it is only a hard search for pages.
++         */
++        (!new_strategy_on_vmpressure() && !init_mp_common(VMPRESS_LEVEL_CRITICAL)))) {
+         ALOGE("Kernel does not support memory pressure events or in-kernel low memory killer");
+         return false;
+     }

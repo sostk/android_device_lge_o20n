@@ -28,7 +28,6 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init-files/task_profiles.json:$(TARGET_COPY_OUT_VENDOR)/etc/task_profiles.json
 
 # Compiled at build time. Without a profile the build only checks an app, and then the TV's slow processor interprets it.
-PRODUCT_SYSTEM_SERVER_COMPILER_FILTER := speed
 PRODUCT_DEXPREOPT_SPEED_APPS += \
     Catapult \
     ContactsProvider \
@@ -38,7 +37,10 @@ PRODUCT_DEXPREOPT_SPEED_APPS += \
     MediaProviderLegacy \
     NetworkStack \
     PackageInstaller_tv \
+    AtvRemoteService \
+    GoogleServicesFramework \
     TVLauncher \
+    TVRecommendations \
     TvProvider \
     TvSettingsTwoPanel \
     TvSystemUI
@@ -156,5 +158,8 @@ PRODUCT_SOONG_NAMESPACES += $(LOCAL_PATH)
 
 $(call inherit-product, vendor/lge/o20n/o20n-vendor.mk)
 
-# Google apps, only when they were fetched (see README.md)
+# Google apps, only when they were fetched (see docs/google-apps.md)
 $(call inherit-product-if-exists, vendor/gapps_tv/arm64/arm64-vendor.mk)
+ifneq ($(wildcard vendor/gapps_tv/profiles),)
+PRODUCT_DEX_PREOPT_PROFILE_DIR := vendor/gapps_tv/profiles
+endif

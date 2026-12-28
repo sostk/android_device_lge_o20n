@@ -5,6 +5,8 @@ PRODUCT_IS_ATV := true
 # the old media service would never be found, sound and video in software go through Codec2
 TARGET_SUPPORTS_OMX_SERVICE := false
 
+# Android has 2.6 GB here and reads from a slow USB drive. First, because the first list of preloaded classes counts
+$(call inherit-product, device/google/atv/products/atv_lowram_defaults.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
 $(call inherit-product, device/google/atv/products/atv_base.mk)
 $(call inherit-product, vendor/lineage/config/common_full_tv.mk)

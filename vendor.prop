@@ -12,8 +12,15 @@ ro.surface_flinger.supports_background_blur=0
 ## Bluetooth
 vendor.ser.bt-uart=/dev/stpbt
 
-## Memory: the kernel can't measure pressure the new way, so close apps by free memory and cache (needs patches/system_memory_lmkd)
-ro.lmk.use_minfree_levels=true
+## Memory, see docs/memory.md. ro.config.low_ram comes from atv_lowram_defaults.mk
+# apps are closed when free memory is low or too much is read again (needs patches/system_memory_lmkd)
+ro.lmk.use_new_strategy=true
+# in percent of the file cache per second. The normal value is more than a USB drive can read
+ro.lmk.thrashing_limit=4
+ro.lmk.thrashing_limit_decay=10
+ro.lmk.thrashing_limit_critical=300
+# a limit for each app makes the old kernel throw out memory that is still needed
+ro.config.per_app_memcg=false
 
 ## HDMI: a TV, not a player
 ro.hdmi.cec_device_types=tv
