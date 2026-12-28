@@ -10,6 +10,7 @@ Changes to Android itself are in `patches/`, the name starts with the folder the
     cd packages/apps/TvSettings && git apply ../../../device/lge/o20n/patches/packages_apps_TvSettings-magic-remote.patch
     cd packages/apps/TvSettings && git apply ../../../device/lge/o20n/patches/packages_apps_TvSettings-picture-sound.patch
     cd packages/apps/TV && git apply ../../../device/lge/o20n/patches/packages_apps_TV-code-list.patch
+    cd packages/apps/TV && git apply ../../../device/lge/o20n/patches/packages_apps_TV-start-only-when-needed.patch
     cd packages/apps/TvSettings && git apply ../../../device/lge/o20n/patches/packages_apps_TvSettings-code-list.patch
     cd packages/apps/TvSystemUI && git apply ../../../device/lge/o20n/patches/packages_apps_TvSystemUI-code-list.patch
     cd system/memory/lmkd && git apply ../../../device/lge/o20n/patches/system_memory_lmkd-old-kernel.patch

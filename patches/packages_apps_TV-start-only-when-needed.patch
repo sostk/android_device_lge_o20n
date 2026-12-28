@@ -1,0 +1,154 @@
+diff --git a/AndroidManifest_common.xml b/AndroidManifest_common.xml
+index 24e05d0..c4967e5 100644
+--- a/AndroidManifest_common.xml
++++ b/AndroidManifest_common.xml
+@@ -45,6 +45,8 @@
+     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+     <uses-permission android:name="android.permission.READ_TV_LISTINGS"/>
+     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
++    <!-- For the alarm before a planned recording; without it the app crashes as soon as one is planned. -->
++    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+     <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND"/>
+     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+     <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA"/>
+@@ -217,7 +219,9 @@
+              android:exported="false"
+              android:permission="android.permission.BIND_JOB_SERVICE"/>
+ 
++        <!-- Off until a recording is planned: RecordingScheduler switches it on and off. -->
+         <receiver android:name="com.android.tv.receiver.BootCompletedReceiver"
++             android:enabled="false"
+              android:exported="true">
+             <intent-filter>
+                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
+diff --git a/src/com/android/tv/TvApplication.java b/src/com/android/tv/TvApplication.java
+index 738759f..ae64471 100644
+--- a/src/com/android/tv/TvApplication.java
++++ b/src/com/android/tv/TvApplication.java
+@@ -216,8 +216,9 @@ public abstract class TvApplication extends BaseApplication implements TvSinglet
+                 mRecordingScheduler = RecordingScheduler.createScheduler(this);
+             }
+             mEpgFetcher.startRoutineService();
++            // These permissions end with every restart, and the app no longer starts with each one.
++            SetupUtils.grantEpgPermissionToSetUpPackages(this);
+             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+-                ChannelPreviewUpdater.getInstance(this).startRoutineService();
+                 if (CommonFeatures.DVR.isEnabled(this)) {
+                     RecordedProgramPreviewUpdater.getInstance(this)
+                             .updatePreviewDataForRecordedPrograms();
+diff --git a/src/com/android/tv/data/epg/EpgFetcherImpl.java b/src/com/android/tv/data/epg/EpgFetcherImpl.java
+index 27d7f8d..cee9fad 100644
+--- a/src/com/android/tv/data/epg/EpgFetcherImpl.java
++++ b/src/com/android/tv/data/epg/EpgFetcherImpl.java
+@@ -210,6 +210,11 @@ public class EpgFetcherImpl implements EpgFetcher {
+     public void startRoutineService() {
+         JobScheduler jobScheduler =
+                 (JobScheduler) mContext.getSystemService(Context.JOB_SCHEDULER_SERVICE);
++        if (mEpgReader instanceof StubEpgReader) {
++            // Nothing to download with the empty reader, so don't start the app every day for it.
++            jobScheduler.cancel(EPG_ROUTINELY_FETCHING_JOB_ID);
++            return;
++        }
+         for (JobInfo job : jobScheduler.getAllPendingJobs()) {
+             if (job.getId() == EPG_ROUTINELY_FETCHING_JOB_ID) {
+                 return;
+diff --git a/src/com/android/tv/dvr/recorder/RecordingScheduler.java b/src/com/android/tv/dvr/recorder/RecordingScheduler.java
+index 475c17f..4b97eac 100644
+--- a/src/com/android/tv/dvr/recorder/RecordingScheduler.java
++++ b/src/com/android/tv/dvr/recorder/RecordingScheduler.java
+@@ -18,8 +18,10 @@ package com.android.tv.dvr.recorder;
+ 
+ import android.app.AlarmManager;
+ import android.app.PendingIntent;
++import android.content.ComponentName;
+ import android.content.Context;
+ import android.content.Intent;
++import android.content.pm.PackageManager;
+ import android.media.tv.TvInputInfo;
+ import android.media.tv.TvInputManager.TvInputCallback;
+ import android.os.Build;
+@@ -43,6 +45,8 @@ import com.android.tv.dvr.DvrDataManager.ScheduledRecordingListener;
+ import com.android.tv.dvr.DvrManager;
+ import com.android.tv.dvr.WritableDvrDataManager;
+ import com.android.tv.dvr.data.ScheduledRecording;
++import com.android.tv.dvr.data.SeriesRecording;
++import com.android.tv.receiver.BootCompletedReceiver;
+ import com.android.tv.util.TvInputManagerHelper;
+ import com.android.tv.util.Utils;
+ import java.util.Arrays;
+@@ -190,6 +194,29 @@ public class RecordingScheduler extends TvInputCallback implements ScheduledReco
+         } else {
+             DvrRecordingService.stopForegroundIfNotRecording();
+         }
++        updateStartWithTv();
++    }
++
++    /**
++     * Alarms are gone after a restart, so the app has to start with the TV while a recording is
++     * planned or running, or while a series is followed. Otherwise it doesn't need to.
++     */
++    private void updateStartWithTv() {
++        boolean needed =
++                !mDataManager.getNonStartedScheduledRecordings().isEmpty()
++                        || !mDataManager.getStartedRecordings().isEmpty();
++        for (SeriesRecording series : mDataManager.getSeriesRecordings()) {
++            needed |= !series.isStopped();
++        }
++        int state =
++                needed
++                        ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
++                        : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
++        PackageManager pm = mContext.getPackageManager();
++        ComponentName name = new ComponentName(mContext, BootCompletedReceiver.class);
++        if (pm.getComponentEnabledSetting(name) != state) {
++            pm.setComponentEnabledSetting(name, state, PackageManager.DONT_KILL_APP);
++        }
+     }
+ 
+     private boolean updatePendingRecordings() {
+@@ -242,6 +269,7 @@ public class RecordingScheduler extends TvInputCallback implements ScheduledReco
+         if (needToUpdateAlarm) {
+             updateNextAlarm();
+         }
++        updateStartWithTv();
+     }
+ 
+     @Override
+@@ -274,6 +302,7 @@ public class RecordingScheduler extends TvInputCallback implements ScheduledReco
+         if (needToUpdateAlarm) {
+             updateNextAlarm();
+         }
++        updateStartWithTv();
+     }
+ 
+     private void scheduleRecordingSoon(ScheduledRecording schedule) {
+diff --git a/src/com/android/tv/recommendation/ChannelPreviewUpdater.java b/src/com/android/tv/recommendation/ChannelPreviewUpdater.java
+index 61ebb2d..cf37c68 100644
+--- a/src/com/android/tv/recommendation/ChannelPreviewUpdater.java
++++ b/src/com/android/tv/recommendation/ChannelPreviewUpdater.java
+@@ -128,6 +128,11 @@ public class ChannelPreviewUpdater {
+         }
+     }
+ 
++    private void stopRoutineService() {
++        ((JobScheduler) mContext.getSystemService(Context.JOB_SCHEDULER_SERVICE))
++                .cancel(UPATE_PREVIEW_PROGRAMS_JOB_ID);
++    }
++
+     /** Called when {@link ChannelPreviewUpdateService} is started. */
+     void onStartJob(JobService service, JobParameters params) {
+         if (DEBUG) Log.d(TAG, "onStartJob");
+@@ -230,6 +235,13 @@ public class ChannelPreviewUpdater {
+         long defaultPreviewChannelId =
+                 mPreviewDataManager.getPreviewChannelId(
+                         PreviewDataManager.TYPE_DEFAULT_PREVIEW_CHANNEL);
++        // The app is started every 15 minutes for this row, so only while there is something in it.
++        boolean hasRow = defaultPreviewChannelId != PreviewDataManager.INVALID_PREVIEW_CHANNEL_ID;
++        if (programs.size() > (hasRow ? 0 : MIN_COUNT_TO_ADD_ROW)) {
++            startRoutineService();
++        } else if (mJobService == null) {
++            stopRoutineService();
++        }
+         if (defaultPreviewChannelId == PreviewDataManager.INVALID_PREVIEW_CHANNEL_ID) {
+             // Only create if there is enough programs
+             if (programs.size() > MIN_COUNT_TO_ADD_ROW) {
