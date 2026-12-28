@@ -1,0 +1,44 @@
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+#define LOG_TAG "standby.o20n"
+#include "Standby.h"
+
+#include <cutils/properties.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/videodev2.h>
+#include <log/log.h>
+#include <stdint.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+namespace {
+constexpr char kPanel[] = "/dev/video40";
+constexpr uint32_t kMute = V4L2_CID_USER_BASE + 0x4000 + 3;    // V4L2_CID_EXT_VBE_MUTE
+}  // namespace
+
+bool Standby::black(bool on) {
+    const int fd = open(kPanel, O_RDWR | O_CLOEXEC);
+    if (fd < 0) {
+        ALOGE("%s: %s", kPanel, strerror(errno));
+        return false;
+    }
+    v4l2_control c = {kMute, on};
+    // these drivers answer some errors with positive numbers
+    const int r = TEMP_FAILURE_RETRY(ioctl(fd, VIDIOC_S_CTRL, &c));
+    if (r) ALOGE("panel black %d: %d %s", on, r, r < 0 ? strerror(errno) : "");
+    close(fd);
+    return !r;
+}
+
+void Standby::screen(bool on) {
+    const bool dark = !on;
+    if (mBlack == dark) return;
+    // a panel that is black gets its picture back even if somebody turned standby off meanwhile
+    if (mBlack != 1 && !property_get_bool("persist.vendor.o20n.standby", false)) return;
+    if (!black(dark)) return;
+    mBlack = dark;
+    ALOGI("panel %s", dark ? "black" : "on");
+}

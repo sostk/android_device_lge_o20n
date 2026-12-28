@@ -79,6 +79,8 @@ shake, when it hides and what the app buttons open, and shows the model, batteri
 `hid_lgmagic_remote.sensitivity=...` in its options: `sensitivity`, `shake_speed`,
 `shake_swings`, `pointer_timeout` and `pointer` in `/sys/module/hid_lgmagic_remote/parameters/`.
 
+Standby: with `persist.vendor.o20n.standby=1` the power button makes the panel black the way webOS does for "Screen off" (hwcomposer/Standby.cpp). Android runs on. Off by default, not tried on the TV yet. The TV's real sleep is not done.
+
 ## Soundbar
 
 `hdmi/` is Android's HDMI service: CEC, the ports and ARC/eARC on HDMI 2. Stereo PCM only for now, and not tried with a real

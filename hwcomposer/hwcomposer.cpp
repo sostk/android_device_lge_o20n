@@ -26,6 +26,7 @@
 #include "../hdmi/input_handle.h"
 #include "BurnInProtection.h"
 #include "HdmiInput.h"
+#include "Standby.h"
 #include "VideoPlane.h"
 
 using android::HWC2OnFbAdapter;
@@ -245,6 +246,13 @@ private:
         *count = std::min(room, base + 1);
     }
 
+    static int32_t setPowerMode(hwc2_device_t* d, hwc2_display_t display, int32_t mode) {
+        Composer& c = of(d);
+        const int32_t e = c.base<HWC2_PFN_SET_POWER_MODE>(HWC2_FUNCTION_SET_POWER_MODE)(d, display, mode);
+        if (!e) c.mStandby.screen(mode != HWC2_POWER_MODE_OFF);
+        return e;
+    }
+
     static hwc2_function_pointer_t function(hwc2_device_t* d, int32_t what) {
         auto fp = [](auto f) { return reinterpret_cast<hwc2_function_pointer_t>(f); };
         switch (what) {
@@ -261,6 +269,7 @@ private:
             case HWC2_FUNCTION_GET_DISPLAY_REQUESTS: return fp(getRequests);
             case HWC2_FUNCTION_VALIDATE_DISPLAY: return fp(validate);
             case HWC2_FUNCTION_PRESENT_DISPLAY: return fp(present);
+            case HWC2_FUNCTION_SET_POWER_MODE: return fp(setPowerMode);
             default: return of(d).mBase(d, what);
         }
     }
@@ -269,6 +278,7 @@ private:
     VideoPlane mPlane;
     HdmiInput mInput;
     BurnInProtection mProtection;
+    Standby mStandby;
     const bool mDirect;
     hwc2_function_pointer_t (*mBase)(hwc2_device_t*, int32_t);
     void (*mBaseCapabilities)(hwc2_device_t*, uint32_t*, int32_t*);

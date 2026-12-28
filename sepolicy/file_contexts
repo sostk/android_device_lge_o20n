@@ -15,6 +15,7 @@
 /dev/vo                                       u:object_r:video_device:s0
 /dev/video70                                  u:object_r:video_device:s0
 /dev/video30                                  u:object_r:video_device:s0
+/dev/video40                                  u:object_r:video_device:s0
 /dev/video50                                  u:object_r:video_device:s0
 /vendor/bin/hw/android\.hardware\.media\.c2-service\.o20n u:object_r:mediacodec_exec:s0
 /dev/fwload_.*                                u:object_r:o20n_fwload_device:s0
