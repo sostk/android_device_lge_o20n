@@ -1,5 +1,5 @@
 diff --git a/Android.bp b/Android.bp
-index 5e813f8..99ace28 100644
+index 5e813f8..4c1ce6a 100644
 --- a/Android.bp
 +++ b/Android.bp
 @@ -119,6 +119,9 @@ java_defaults {
@@ -7,8 +7,16 @@ index 5e813f8..99ace28 100644
  android_app {
      name: "LiveTv",
 +    dex_preopt: {
-+        profile: "//device/lge/o20n:o20n-profile-LiveTv",
++        profile: "o20n-profile.txt",
 +    },
      defaults: ["LiveTv_defaults"],
      additional_manifests: ["AndroidManifest_all_inputs.xml"],
      lint: {
+diff --git a/o20n-profile.txt b/o20n-profile.txt
+new file mode 120000
+index 0000000..13e4d36
+--- /dev/null
++++ b/o20n-profile.txt
+@@ -0,0 +1 @@
++../../../device/lge/o20n/profiles/LiveTv.txt
+\ No newline at end of file

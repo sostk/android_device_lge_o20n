@@ -1,5 +1,5 @@
 diff --git a/Android.bp b/Android.bp
-index 8d11ee0..02a56fc 100644
+index 8d11ee0..7348553 100644
 --- a/Android.bp
 +++ b/Android.bp
 @@ -57,6 +57,9 @@ android_library {
@@ -7,8 +7,16 @@ index 8d11ee0..02a56fc 100644
  android_app {
      name: "TvSystemUI",
 +    dex_preopt: {
-+        profile: "//device/lge/o20n:o20n-profile-TvSystemUI",
++        profile: "o20n-profile.txt",
 +    },
      defaults: [
          "platform_app_defaults",
          "SystemUI_optimized_defaults",
+diff --git a/o20n-profile.txt b/o20n-profile.txt
+new file mode 120000
+index 0000000..5560ea0
+--- /dev/null
++++ b/o20n-profile.txt
+@@ -0,0 +1 @@
++../../../device/lge/o20n/profiles/TvSystemUI.txt
+\ No newline at end of file
