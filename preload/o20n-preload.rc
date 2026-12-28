@@ -1,0 +1,9 @@
+# Reads the files of the start in one go while memory is still free. Boot option androidboot.o20n.preload=1
+service o20n_preload /system_ext/bin/o20n-preload /system_ext/etc/o20n-preload.txt
+    user root
+    group root
+    disabled
+    oneshot
+
+on post-fs && property:ro.boot.o20n.preload=1
+    start o20n_preload

@@ -1,0 +1,18 @@
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+
+cc_binary {
+    name: "o20n-preload",
+    srcs: ["o20n-preload.c"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    init_rc: ["o20n-preload.rc"],
+    required: ["o20n-preload.txt"],
+    system_ext_specific: true,
+}
+
+prebuilt_etc {
+    name: "o20n-preload.txt",
+    src: "preload.txt",
+    system_ext_specific: true,
+}

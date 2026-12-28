@@ -27,6 +27,9 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init-files/task_profiles.json:$(TARGET_COPY_OUT_VENDOR)/etc/task_profiles.json
 
+# Reads the files of the start in one go, off by default (preload/o20n-preload.rc)
+PRODUCT_PACKAGES += o20n-preload
+
 # Compiled at build time. Without a profile the build only checks an app, and then the TV's slow processor interprets it.
 PRODUCT_DEXPREOPT_SPEED_APPS += \
     Catapult \

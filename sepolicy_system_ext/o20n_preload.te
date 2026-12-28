@@ -1,0 +1,10 @@
+# reads system files early, so that they are in memory when Android needs them, see preload/o20n-preload.c
+type o20n_preload, domain, coredomain;
+type o20n_preload_exec, exec_type, system_file_type, file_type;
+
+init_daemon_domain(o20n_preload)
+
+allow o20n_preload system_file_type:dir search;
+allow o20n_preload system_file_type:file r_file_perms;
+allow o20n_preload proc_meminfo:file r_file_perms;
+allow o20n_preload kmsg_device:chr_file w_file_perms;
