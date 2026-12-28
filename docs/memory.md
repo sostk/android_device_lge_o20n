@@ -13,4 +13,8 @@ are thrown out and read again all the time, and the TV crawls. Against that:
 - **Compressed memory**: 1 GB zram with lz4, in `init-files/fstab.o20n`.
 - **Processor**: background work gets a twentieth of what the app on the screen gets, `init-files/task_profiles.json`.
 
+- **Compressed system** (optional): LZ4 in blocks of 128 KB, 1.1 GB instead of 1.9. Nearly all of Android's reads are small and a USB stick manages only
+  380 of them a second. In the emulator with a drive as slow as the stick, a start reads 30 % less. Made from the finished image with
+  `squash/squash.py`, `squash/check.py` compares the two. Needs kernel 336ecbab or newer. How much time the TV needs to unpack is not measured yet.
+
 What was closed and why: `logcat -s lowmemorykiller`.
