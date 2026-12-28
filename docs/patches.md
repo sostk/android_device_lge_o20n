@@ -1,0 +1,14 @@
+# Patches
+
+Changes to Android itself are in `patches/`, the name starts with the folder they belong to:
+
+    cd frameworks/av && git apply ../../device/lge/o20n/patches/frameworks_av-no-10bit-av1.patch
+    cd frameworks/base && git apply ../../device/lge/o20n/patches/frameworks_base-no-dropbox-loop.patch
+    cd frameworks/base && git apply ../../device/lge/o20n/patches/frameworks_base-bootanimation-in-time.patch
+    cd frameworks/base && git apply ../../device/lge/o20n/patches/frameworks_base-first-click-counts.patch
+    cd frameworks/native && git apply ../../device/lge/o20n/patches/frameworks_native-pointer-follows-hand.patch
+    cd packages/apps/TvSettings && git apply ../../../device/lge/o20n/patches/packages_apps_TvSettings-magic-remote.patch
+    cd packages/apps/TvSettings && git apply ../../../device/lge/o20n/patches/packages_apps_TvSettings-picture-sound.patch
+    cd system/memory/lmkd && git apply ../../../device/lge/o20n/patches/system_memory_lmkd-old-kernel.patch
+
+`no-dropbox-loop` and `bootanimation-in-time` make the start shorter: no endless error loop before the error log service runs, and the boot animation leaves pictures out when it is late. The home screen waits for its end.
