@@ -53,7 +53,8 @@ class Composer : public HWC2OnFbAdapter {
 public:
     explicit Composer(framebuffer_device_t* fb)
         : HWC2OnFbAdapter(fb), mFb(fb), mPlane(fb->width, fb->height), mInput(fb->width, fb->height),
-          mDirect(property_get_bool("ro.boot.o20n.direct_video", false)), mHdr(mDirect && property_get_bool("ro.boot.o20n.hdr", true)) {
+          mDirect(property_get_bool("ro.boot.o20n.direct_video", false)), mHdr(mDirect && property_get_bool("ro.boot.o20n.hdr", true)),
+          mDolby(mHdr && property_get_bool("ro.boot.o20n.dolby_vision", false)) {
         mBase = hwc2_device::getFunction;
         hwc2_device::getFunction = function;
         mBaseCapabilities = hwc2_device::getCapabilities;
@@ -251,8 +252,8 @@ private:
         Composer& c = of(d);
         if (!c.mHdr) return c.base<HWC2_PFN_GET_HDR_CAPABILITIES>(HWC2_FUNCTION_GET_HDR_CAPABILITIES)(d, display, count, types, most, average, least);
         if (display != c.getDisplayId()) return HWC2_ERROR_BAD_DISPLAY;
-        static constexpr int32_t kTypes[] = {HAL_HDR_HDR10, HAL_HDR_HLG};
-        const uint32_t room = types ? std::min(*count, 2u) : 2;
+        static constexpr int32_t kTypes[] = {HAL_HDR_HDR10, HAL_HDR_HLG, HAL_HDR_DOLBY_VISION};
+        const uint32_t all = c.mDolby ? 3 : 2, room = types ? std::min(*count, all) : all;
         if (types) std::copy_n(kTypes, room, types);
         *count = room;
         if (most) *most = 0;
@@ -297,6 +298,7 @@ private:
     Standby mStandby;
     const bool mDirect;
     const bool mHdr;            // films in HDR go to the panel as HDR
+    const bool mDolby;
     hwc2_function_pointer_t (*mBase)(hwc2_device_t*, int32_t);
     void (*mBaseCapabilities)(hwc2_device_t*, uint32_t*, int32_t*);
     std::map<hwc2_layer_t, Layer> mLayers;

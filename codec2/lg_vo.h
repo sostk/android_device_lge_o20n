@@ -20,7 +20,7 @@ struct vo_write {
     int multi_picture_index;     // -1: not 3D
     unsigned int addr_y, addr_cb, addr_cr;
     int flags;                   // 1: show it at once, whatever its time says
-    unsigned int extra;
+    unsigned int extra;          // address of a list about HDR, see Dolby.cpp
     unsigned int decoder_priv;   // with it the kernel finds out how the picture is packed
 };
 static_assert(sizeof(vo_write) == 72);
@@ -36,3 +36,5 @@ static_assert(sizeof(vo_write) == 72);
 #define VO_SET_FREERUN _IO('v', 27)
 #define VO_WRITE_PICTURE _IOW('v', 28, struct vo_write)
 #define VO_FLUSH_ALL _IO('v', 34)
+#define VO_ADD_FLAGS _IO('v', 40)
+constexpr unsigned int kVoDolby = 2;

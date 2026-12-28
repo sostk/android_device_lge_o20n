@@ -62,7 +62,8 @@ bool setWindowControl(int fd, uint32_t id, const T& value) {
 VideoPlane::VideoPlane(int screenWidth, int screenHeight)
     : mScreenWidth(screenWidth), mScreenHeight(screenHeight), mFields(property_get_bool("ro.boot.o20n.fields", true)) {}
 
-bool VideoPlane::open() {
+bool VideoPlane::open(bool dolby) {
+    if (mVo >= 0 && dolby != mDolby) hide();    // only a new queue takes the flag
     if (mVo >= 0) return true;
     mVo = ::open("/dev/vo", O_RDWR | O_CLOEXEC);
     mWindow = ::open(kWindowDevice, O_RDWR | O_CLOEXEC);
@@ -70,7 +71,9 @@ bool VideoPlane::open() {
     if (mVo < 0 || mWindow < 0) {
         ALOGE("/dev/vo or %s: %s", kWindowDevice, strerror(errno));
     } else if (setWindowControl(mWindow, kVscConnectInfo, vsc_connect_info{kFromDecoder, 0, 0, kToDisplay}) &&
-               CALL(mVo, VO_SET_DE_ID, 0) >= 0 && CALL(mVo, VO_SET_OUTPUT_PORT, &port) >= 0 && CALL(mVo, VO_SET_FREERUN, 1) >= 0) {
+               CALL(mVo, VO_SET_DE_ID, 0) >= 0 && CALL(mVo, VO_SET_OUTPUT_PORT, &port) >= 0 && CALL(mVo, VO_SET_FREERUN, 1) >= 0 &&
+               (!dolby || CALL(mVo, VO_ADD_FLAGS, kVoDolby) >= 0)) {
+        mDolby = dolby;
         mRate = 0;
         mInterlaced = false;
         return true;
@@ -100,7 +103,9 @@ void VideoPlane::hide() {
 // Normal pictures come out right without a word, so only when HDR starts, changes or ends
 void VideoPlane::setColours(const VideoColours& c) {
     Hdr::Picture p;
-    if (c.type) {
+    if (c.type == 3) {
+        p.type = Hdr::DOLBY;    // LG's library does the colours
+    } else if (c.type) {
         p.type = c.type == 1 ? Hdr::HDR10 : Hdr::HLG;
         p.colours = c.primaries;
         if (p.type == Hdr::HDR10) p.peak = Hdr::peak(c.mastering, c.content);
@@ -133,7 +138,7 @@ bool VideoPlane::setWindow(const Rect& in, int width, int height, const Rect& ou
 }
 
 bool VideoPlane::show(const VideoTicket& t, const hwc_frect_t& from, const hwc_rect_t& to) {
-    if (!open()) return false;
+    if (!open(t.colours.type == 3)) return false;
     const int w = t.shownWidth(), h = t.shownHeight();
     const bool newSize = t.width != mWidth || t.height != mHeight || t.stride != mStride;
     if (newSize) {
@@ -185,6 +190,7 @@ bool VideoPlane::show(const VideoTicket& t, const hwc_frect_t& from, const hwc_r
         p.multi_picture_index = -1;
         p.addr_y = t.y; p.addr_cb = t.cb; p.addr_cr = t.cr;
         p.flags = 1;    // Android already waited for the right moment
+        p.extra = t.extra;
         p.decoder_priv = t.priv;
         if (CALL(mVo, VO_WRITE_PICTURE, &p) < 0) return false;
         // the display holds the first one back until another one comes, that may be the same

@@ -16,6 +16,7 @@ cc_binary {
     srcs: [
         "C2LgVideoDec.cpp",
         "DirectOut.cpp",
+        "Dolby.cpp",
         "HwDecoder.cpp",
         "HwScaler.cpp",
         "service.cpp",

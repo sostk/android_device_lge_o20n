@@ -49,7 +49,8 @@ private:
     void setPool(const std::shared_ptr<C2BlockPool>& pool);
     c2_status_t fetch(C2BlockPool& pool, uint32_t w, uint32_t h, std::shared_ptr<C2GraphicBlock>* block);
     void done(uint64_t index, Out out, int width, int height);
-    void setColours(const decoded_buffer_t::decoded_buffer_hdr& hdr);
+    void setColours(const decoded_buffer_t::decoded_buffer_hdr& hdr, bool dolby = false);
+    bool takeDolby(uint64_t index);
     bool waitForEnd();
     void giveBack(uint64_t index, Out out);
     void giveBackEmpty(uint64_t olderThan);
@@ -60,6 +61,7 @@ private:
     const bool mDirect = mCodec != o20n::Codec::AVC && !isMpeg(mCodec) && o20n::DirectOut::wanted();
     o20n::DirectOut mDirectOut;
     VideoColours mColours = o20n::kNormalColours;    // of the newest picture, only for the decoder's thread
+    std::vector<uint8_t> mBlock;     // the newest numbers for Dolby Vision, only for the decoder's thread
     std::atomic<bool> mCopyOnly = false;    // the app wants to read or draw the pictures
     std::vector<uint8_t> mConfig;    // SPS and PPS (and VPS), sent again with the first picture after every start of the decoder
     bool mSendConfig = true;
@@ -70,6 +72,7 @@ private:
     std::shared_ptr<C2BlockPool> mPool;
     uint32_t mTicketWidth = 0, mTicketHeight = 0;    // size of the small buffers
     std::set<uint64_t> mWaiting;    // sent to the decoder, no picture yet
+    std::map<uint64_t, std::vector<uint8_t>> mBlocks;    // Dolby Vision: the numbers of those pictures
     int mGivingBack = 0;    // out of mWaiting, but Android does not have them yet: the end must not overtake them
     static constexpr uint64_t kNone = ~0ull;
     uint64_t mEosIndex = kNone;    // this job is still in process(), its picture goes to mEosOut

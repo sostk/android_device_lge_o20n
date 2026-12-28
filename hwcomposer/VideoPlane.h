@@ -24,7 +24,7 @@ private:
         int x, y, w, h;
         bool operator==(const Rect&) const = default;
     };
-    bool open();
+    bool open(bool dolby);
     void setColours(const VideoColours& c);
     void setRate(const VideoTicket& t);
     bool setWindow(const Rect& in, int width, int height, const Rect& out);
@@ -38,5 +38,6 @@ private:
     int mRate = 0;          // as VO_SET_FRAMERATE_ES wants it
     Hdr mHdr;
     Hdr::Picture mPicture;       // what the display hardware was told, normal at first
+    bool mDolby = false;         // the queue was opened for Dolby Vision
     bool mInterlaced = false;    // since this video started
 };

@@ -15,9 +15,10 @@
 
 namespace o20n {
 
-enum class Codec { AVC, HEVC, VP9, AV1, MPEG2, MPEG4 };
+enum class Codec { AVC, HEVC, VP9, AV1, MPEG2, MPEG4, DOLBY };    // DOLBY: HEVC, see Dolby.h
 inline bool isMpeg(Codec c) { return c == Codec::MPEG2 || c == Codec::MPEG4; }
-bool codecWanted(Codec c);    // MPEG-2 and MPEG-4 are not tested yet: only with androidboot.o20n.mpeg=1, or =raster for unpacked pictures
+bool codecWanted(Codec c);    // MPEG-2 and MPEG-4 are not tested yet: only with androidboot.o20n.mpeg=1, or =raster for unpacked pictures.
+                              // DOLBY only with androidboot.o20n.dolby_vision=1 and direct_video=1
 
 struct Picture {
     uint64_t index;        // what feed() got with the data of this picture

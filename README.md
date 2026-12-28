@@ -112,8 +112,11 @@ picture. The decoder reads what kind of HDR it is from the stream (`codec2/Colou
 
 Dolby Vision from HDMI devices, off by default, `androidboot.o20n.dolby_vision=1` turns it on. The maths is LG's: `dolby/o20n-dolby.c` runs
 the library from webOS, which waits until `hwcomposer/Hdr.cpp` calls the picture a Dolby one and then writes the tables for the panel. It
-comes with webOS' C library and can only open the devices it needs. The picture mode is Cinema Home. Not in Android's own apps.
-Tried with a pretend kernel only, not on the TV.
+comes with webOS' C library and can only open the devices it needs. The picture mode is Cinema Home.
+Films in Android's apps: with `androidboot.o20n.direct_video=1` as well there is a decoder for `video/dolby-vision`, kinds 5 and 8 (one
+layer), without copy protection. It's the HEVC decoder. `codec2/Dolby.cpp` takes the numbers for every picture out of the stream and gives
+them to the display next to the picture, as webOS does. An app that wants to draw the picture itself gets it without them, kind 5 then has
+wrong colours. Tried with a pretend kernel only, not on the TV.
 
 Not tried on the TV yet: the kernel leaves its HDMI driver out until then,
 `lg1k.kdrv_skip=DEMOD_Init` on the command line loads it

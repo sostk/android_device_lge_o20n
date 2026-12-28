@@ -42,6 +42,16 @@
             <Limit name="concurrent-instances" max="1" />
             <Feature name="adaptive-playback" />
         </MediaCodec>
+        <!-- only there with androidboot.o20n.dolby_vision=1 and direct_video=1 -->
+        <MediaCodec name="c2.lge.dolby-vision.decoder" type="video/dolby-vision">
+            <Limit name="size" min="64x64" max="3840x2160" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="blocks-per-second" range="1-1944000" />
+            <Limit name="bitrate" range="1-80000000" />
+            <Limit name="concurrent-instances" max="1" />
+            <Feature name="adaptive-playback" />
+        </MediaCodec>
         <!-- not tested yet, only there with androidboot.o20n.mpeg=1 -->
         <MediaCodec name="c2.lge.mpeg2.decoder" type="video/mpeg2">
             <Limit name="size" min="64x64" max="1920x1088" />

@@ -33,7 +33,7 @@ constexpr uint64_t kTick = 1000000;    // the decoder gets index * kTick as the 
 LX_VDEC_CODEC_T chipCodec(Codec c) {
     switch (c) {
         case Codec::AVC: return LX_VDEC_CODEC_H264_HP;
-        case Codec::HEVC: return LX_VDEC_CODEC_HEVC;
+        case Codec::HEVC: case Codec::DOLBY: return LX_VDEC_CODEC_HEVC;
         case Codec::VP9: return LX_VDEC_CODEC_VP9;
         case Codec::AV1: return LX_VDEC_CODEC_AV1;
         case Codec::MPEG2: return LX_VDEC_CODEC_MPEG2_HP;    // MPEG-1 as well
@@ -54,7 +54,10 @@ bool mpegRaster() {
 }
 }  // namespace
 
-bool codecWanted(Codec c) { return !isMpeg(c) || mpegRaster() || property_get_bool("ro.boot.o20n.mpeg", false); }
+bool codecWanted(Codec c) {
+    if (c == Codec::DOLBY) return property_get_bool("ro.boot.o20n.direct_video", false) && property_get_bool("ro.boot.o20n.hdr", true) && property_get_bool("ro.boot.o20n.dolby_vision", false);
+    return !isMpeg(c) || mpegRaster() || property_get_bool("ro.boot.o20n.mpeg", false);
+}
 
 bool HwDecoder::openScaler() {
     return mScaler.open([this](const HwScaler::Result& r) {

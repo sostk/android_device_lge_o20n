@@ -46,8 +46,9 @@ struct Handle {
 bool DirectOut::wanted() { return property_get_bool("ro.boot.o20n.direct_video", false); }
 bool DirectOut::hdrWanted() { return wanted() && property_get_bool("ro.boot.o20n.hdr", true); }
 
-void DirectOut::start(OnFree onFree, Take take) {
+void DirectOut::start(OnFree onFree, Take take, bool dolby) {
     stop();
+    if (dolby) mDolby.open();
     mOnFree = std::move(onFree);
     mTake = std::move(take);
     mStop = false;
@@ -64,10 +65,12 @@ void DirectOut::stop() {
     for (Out& o : mOut) drop(o);
     mOut.clear();
     mBlack.clear();
+    mDolby.close();
 }
 
 void DirectOut::drop(Out& o) {
     munmap(o.ticket, kTicketSize);
+    if (o.extra) mDolby.giveBack(o.extra);
     mOnFree(o.f);
 }
 
@@ -87,7 +90,8 @@ static void setFields(VideoTicket& t, const decoded_buffer_t& f) {
     t.rate = n; t.rateBy = by;
 }
 
-bool DirectOut::put(const std::shared_ptr<C2GraphicBlock>& block, const decoded_buffer_t& f, const VideoColours& colours) {
+bool DirectOut::put(const std::shared_ptr<C2GraphicBlock>& block, const decoded_buffer_t& f, const VideoColours& colours,
+                    const std::vector<uint8_t>* dolby) {
     Handle b(block);
     if (!b.h) return false;
     bool black;
@@ -116,22 +120,24 @@ bool DirectOut::put(const std::shared_ptr<C2GraphicBlock>& block, const decoded_
     t.priv = f.vdec_priv;
     setFields(t, f);
     t.colours = colours;
+    if (dolby && !(t.extra = mDolby.put(*dolby))) ALOGW("picture without the numbers for Dolby Vision, %zu bytes", dolby->size());
     t.state = VideoTicket::kWaiting;
     t.sum = t.check();
     if (!t.valid()) {
         ALOGE("picture %dx%d at %08x cannot go straight to the screen", f.width, f.height, f.addr_y);
+        mDolby.giveBack(t.extra);
         munmap(p, kTicketSize);
         return false;
     }
 
     std::lock_guard<std::mutex> l(mLock);
-    if (mStop) { munmap(p, kTicketSize); return false; }
+    if (mStop) { mDolby.giveBack(t.extra); munmap(p, kTicketSize); return false; }
     // Android gave us this buffer again, so nobody waits for the picture that it stood for
     for (Out& o : mOut) if (o.buffer == b.h->id && !o.doneAt) o.doneAt = nowMs();
     memcpy(p, &t, sizeof(t));
     __atomic_thread_fence(__ATOMIC_RELEASE);
     mBlack.insert(b.h->id);
-    mOut.push_back({f, t.number, b.h->id, static_cast<VideoTicket*>(p), 0});
+    mOut.push_back({f, t.number, b.h->id, static_cast<VideoTicket*>(p), 0, t.extra});
     mLastChange = nowMs();
     mCond.notify_all();
     return true;

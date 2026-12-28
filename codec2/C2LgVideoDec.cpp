@@ -122,6 +122,22 @@ public:
                     })
                     .withSetter(ProfileLevelSetter, mSize)
                     .build());
+        } else if (codec == o20n::Codec::DOLBY) {
+            addParameter(
+                    DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
+                    .withDefault(new C2StreamProfileLevelInfo::input(0u,
+                            C2Config::PROFILE_DV_HE_08, C2Config::LEVEL_DV_MAIN_UHD_60))
+                    .withFields({
+                        C2F(mProfileLevel, profile).oneOf({    // one layer. 7 has two
+                                C2Config::PROFILE_DV_HE_05, C2Config::PROFILE_DV_HE_08}),
+                        C2F(mProfileLevel, level).oneOf({
+                                C2Config::LEVEL_DV_MAIN_HD_24, C2Config::LEVEL_DV_MAIN_HD_30,
+                                C2Config::LEVEL_DV_MAIN_FHD_24, C2Config::LEVEL_DV_MAIN_FHD_30, C2Config::LEVEL_DV_MAIN_FHD_60,
+                                C2Config::LEVEL_DV_MAIN_UHD_24, C2Config::LEVEL_DV_MAIN_UHD_30, C2Config::LEVEL_DV_MAIN_UHD_48,
+                                C2Config::LEVEL_DV_MAIN_UHD_60})
+                    })
+                    .withSetter(ProfileLevelSetter, mSize)
+                    .build());
         } else if (codec == o20n::Codec::VP9) {
             addParameter(
                     DefineParam(mProfileLevel, C2_PARAMKEY_PROFILE_LEVEL)
@@ -465,10 +481,12 @@ bool C2LgVideoDec::startDecoder() {
         mEosIndex = kNone;
         mEosOut = {};
         mWaiting.clear();
+        mBlocks.clear();
     }
     mSendConfig = true;
     mSignalledEos = false;
     mColours = o20n::kNormalColours;    // the decoder's thread is not running
+    mBlock.clear();
     if (mDirect) {
         mCopyOnly = false;
         mDirectOut.start([this](const decoded_buffer_t& f) { mDecoder.giveBack(f); }, [this] {
@@ -482,7 +500,7 @@ bool C2LgVideoDec::startDecoder() {
             }
             if (pool) pool->fetchGraphicBlock(w, h, HAL_PIXEL_FORMAT_YV12, kUsage, &block);
             return block;
-        });
+        }, mCodec == o20n::Codec::DOLBY);
     }
     return mDecoder.open(mCodec, [this](const o20n::Picture& p) { onPicture(p); },
                          [this](bool failed) {
@@ -584,22 +602,23 @@ c2_status_t C2LgVideoDec::fetch(C2BlockPool& pool, uint32_t w, uint32_t h, std::
 
 // Android has to know when the stream is HDR, else it draws it too pale. What normal streams say was never needed.
 // In the decoder's thread
-void C2LgVideoDec::setColours(const decoded_buffer_t::decoded_buffer_hdr& hdr) {
+void C2LgVideoDec::setColours(const decoded_buffer_t::decoded_buffer_hdr& hdr, bool dolby) {
     IntfImpl::Lock lock = mIntf->lock();
     const VideoColours old = mColours;
     mColours = o20n::coloursOf(hdr, old.type ? old : mIntf->fromFile_l());
+    if (dolby) mColours = {3, 2, 0, 0};    // for Android it's like HDR10, it doesn't draw the picture itself
     if (mColours.type == old.type && mColours.primaries == old.primaries) return;
     lock.unlock();
     C2StreamColorAspectsInfo::input coded(0u, RANGE_LIMITED, PRIMARIES_UNSPECIFIED, TRANSFER_UNSPECIFIED, MATRIX_UNSPECIFIED);
     if (mColours.type) {
         coded.range = hdr.video_full_range_flag == 1 ? RANGE_FULL : RANGE_LIMITED;
         coded.primaries = mColours.primaries == 2 ? PRIMARIES_BT2020 : mColours.primaries ? PRIMARIES_BT709 : PRIMARIES_BT601_625;
-        coded.transfer = mColours.type == 1 ? TRANSFER_ST2084 : TRANSFER_HLG;
+        coded.transfer = mColours.type == 2 ? TRANSFER_HLG : TRANSFER_ST2084;
         coded.matrix = mColours.primaries == 2 ? MATRIX_BT2020 : mColours.primaries ? MATRIX_BT709 : MATRIX_BT601;
     }
     std::vector<std::unique_ptr<C2SettingResult>> failures;
     if (mIntf->config({&coded}, C2_MAY_BLOCK, &failures) != C2_OK) ALOGE("cannot set the colours");
-    ALOGI("the stream is %s, made for %d cd/m2, brightest %d", mColours.type == 1 ? "HDR10" : mColours.type ? "HLG" : "not HDR", mColours.mastering, mColours.content);
+    ALOGI("the stream is %s, made for %d cd/m2, brightest %d", mColours.type == 3 ? "Dolby Vision" : mColours.type == 1 ? "HDR10" : mColours.type ? "HLG" : "not HDR", mColours.mastering, mColours.content);
 }
 
 // in the decoder's thread
@@ -646,6 +665,18 @@ void C2LgVideoDec::onPicture(const o20n::Picture& p) {
     done(p.index, std::move(out), p.width, p.height);
 }
 
+// The numbers of this picture, in mBlock. Without some the last ones stay, false: there were none yet. In the decoder's thread
+bool C2LgVideoDec::takeDolby(uint64_t index) {
+    if (mCodec != o20n::Codec::DOLBY) return false;
+    std::lock_guard<std::mutex> l(mLock);
+    if (auto i = mBlocks.find(index); i != mBlocks.end()) {
+        mBlock = std::move(i->second);
+        mBlocks.erase(i);
+    }
+    while (mBlocks.size() > 2 * kLost) mBlocks.erase(mBlocks.begin());    // of lost pictures
+    return !mBlock.empty();
+}
+
 // in the decoder's thread: straight to the screen, if the app gave us a surface for that
 bool C2LgVideoDec::onRaw(uint64_t index, const decoded_buffer_t& f) {
     std::shared_ptr<C2BlockPool> pool;
@@ -658,7 +689,8 @@ bool C2LgVideoDec::onRaw(uint64_t index, const decoded_buffer_t& f) {
         return true;
     }
     if (mCopyOnly) return false;
-    setColours(f.hdr);
+    const bool dolby = takeDolby(index);
+    setColours(f.hdr, dolby);
     if (mColours.type && !o20n::DirectOut::hdrWanted()) {    // Android makes a normal picture of it
         mCopyOnly = true;
         return false;
@@ -684,7 +716,7 @@ bool C2LgVideoDec::onRaw(uint64_t index, const decoded_buffer_t& f) {
         mCopyOnly = true;
         return false;
     }
-    if (!mDirectOut.put(block, f, mColours)) return false;
+    if (!mDirectOut.put(block, f, mColours, dolby ? &mBlock : nullptr)) return false;
     if (f.error_blocks) ALOGW("picture %llu is damaged", (unsigned long long)index);
     Out out;
     out.buffer = createGraphicBuffer(block, C2Rect(bw, bh));
@@ -767,7 +799,8 @@ void C2LgVideoDec::process(const std::unique_ptr<C2Work>& work, const std::share
     }
 
     if (size && (work->input.flags & C2FrameData::FLAG_CODEC_CONFIG)) {
-        if (!inOrder()) {    // VP9 and AV1: only a description of the file, the stream has all that the chip needs
+        // Dolby Vision: a file also has a description for the player, without start code
+        if (!inOrder() && (mCodec != o20n::Codec::DOLBY || o20n::hasStartCode(data, size))) {    // VP9 and AV1: only a description of the file, the stream has all that the chip needs
             if (!mSendConfig) mConfig.clear();    // new ones in the middle of the stream
             mConfig.insert(mConfig.end(), data, data + size);
             mSendConfig = true;
@@ -782,7 +815,16 @@ void C2LgVideoDec::process(const std::unique_ptr<C2Work>& work, const std::share
             if (eos) mEosIndex = index;
         }
         bool ok;
-        std::vector<uint8_t> both;
+        std::vector<uint8_t> both, video, block;
+        if (mCodec == o20n::Codec::DOLBY) {
+            o20n::splitDolby(data, size, &video, &block);
+            if (o20n::dolbyProfile(block)) {
+                std::lock_guard<std::mutex> l(mLock);
+                mBlocks[index] = std::move(block);
+            }
+            data = video.data();
+            size = video.size();
+        }
         if (mSendConfig) both = mConfig;
         if (mCodec == o20n::Codec::AV1 && ((data[0] >> 3) & 15) != 2) both.assign(std::begin(kAv1Start), std::end(kAv1Start));
         if (!both.empty()) {
