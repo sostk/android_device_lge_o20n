@@ -53,7 +53,7 @@ class Composer : public HWC2OnFbAdapter {
 public:
     explicit Composer(framebuffer_device_t* fb)
         : HWC2OnFbAdapter(fb), mFb(fb), mPlane(fb->width, fb->height), mInput(fb->width, fb->height),
-          mDirect(property_get_bool("ro.boot.o20n.direct_video", false)) {
+          mDirect(property_get_bool("ro.boot.o20n.direct_video", false)), mHdr(mDirect && property_get_bool("ro.boot.o20n.hdr", true)) {
         mBase = hwc2_device::getFunction;
         hwc2_device::getFunction = function;
         mBaseCapabilities = hwc2_device::getCapabilities;
@@ -246,6 +246,21 @@ private:
         *count = std::min(room, base + 1);
     }
 
+    // Only videos on the plane, see VideoPlane. The brightness is left open, Android has values for that
+    static int32_t hdrCapabilities(hwc2_device_t* d, hwc2_display_t display, uint32_t* count, int32_t* types, float* most, float* average, float* least) {
+        Composer& c = of(d);
+        if (!c.mHdr) return c.base<HWC2_PFN_GET_HDR_CAPABILITIES>(HWC2_FUNCTION_GET_HDR_CAPABILITIES)(d, display, count, types, most, average, least);
+        if (display != c.getDisplayId()) return HWC2_ERROR_BAD_DISPLAY;
+        static constexpr int32_t kTypes[] = {HAL_HDR_HDR10, HAL_HDR_HLG};
+        const uint32_t room = types ? std::min(*count, 2u) : 2;
+        if (types) std::copy_n(kTypes, room, types);
+        *count = room;
+        if (most) *most = 0;
+        if (average) *average = 0;
+        if (least) *least = 0;
+        return HWC2_ERROR_NONE;
+    }
+
     static int32_t setPowerMode(hwc2_device_t* d, hwc2_display_t display, int32_t mode) {
         Composer& c = of(d);
         const int32_t e = c.base<HWC2_PFN_SET_POWER_MODE>(HWC2_FUNCTION_SET_POWER_MODE)(d, display, mode);
@@ -269,6 +284,7 @@ private:
             case HWC2_FUNCTION_GET_DISPLAY_REQUESTS: return fp(getRequests);
             case HWC2_FUNCTION_VALIDATE_DISPLAY: return fp(validate);
             case HWC2_FUNCTION_PRESENT_DISPLAY: return fp(present);
+            case HWC2_FUNCTION_GET_HDR_CAPABILITIES: return fp(hdrCapabilities);
             case HWC2_FUNCTION_SET_POWER_MODE: return fp(setPowerMode);
             default: return of(d).mBase(d, what);
         }
@@ -280,6 +296,7 @@ private:
     BurnInProtection mProtection;
     Standby mStandby;
     const bool mDirect;
+    const bool mHdr;            // films in HDR go to the panel as HDR
     hwc2_function_pointer_t (*mBase)(hwc2_device_t*, int32_t);
     void (*mBaseCapabilities)(hwc2_device_t*, uint32_t*, int32_t*);
     std::map<hwc2_layer_t, Layer> mLayers;

@@ -105,7 +105,9 @@ soundbar gets of it: the best it knows (Auto), stereo (PCM) or what comes (Pass 
 
 HDR10 and HLG: `hdmi/` tells the devices that the TV takes them, `hwcomposer/Hdr.cpp` sets the display hardware to what comes in. The
 curves and colours are LG's for the 65 inch C1, `/vendor/etc/hdr.bin`. The curve depends on the brightness the film was made for and
-stays the same for the whole film, like webOS with dynamic tone mapping off. No Dolby Vision, and no HDR from Android's own apps.
+stays the same for the whole film, like webOS with dynamic tone mapping off. No Dolby Vision.
+HEVC films in Android's apps go the same way, but only with `androidboot.o20n.direct_video=1`: else Android turns them into a normal
+picture. The decoder reads what kind of HDR it is from the stream (`codec2/Colours.h`), or takes what the file says. Not tried on the TV.
 `androidboot.o20n.hdr=0` stops devices from sending it.
 
 Not tried on the TV yet: the kernel leaves its HDMI driver out until then,

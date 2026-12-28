@@ -49,6 +49,7 @@ private:
     void setPool(const std::shared_ptr<C2BlockPool>& pool);
     c2_status_t fetch(C2BlockPool& pool, uint32_t w, uint32_t h, std::shared_ptr<C2GraphicBlock>* block);
     void done(uint64_t index, Out out, int width, int height);
+    void setColours(const decoded_buffer_t::decoded_buffer_hdr& hdr);
     bool waitForEnd();
     void giveBack(uint64_t index, Out out);
     void giveBackEmpty(uint64_t olderThan);
@@ -58,6 +59,7 @@ private:
     o20n::HwDecoder mDecoder;
     const bool mDirect = mCodec != o20n::Codec::AVC && !isMpeg(mCodec) && o20n::DirectOut::wanted();
     o20n::DirectOut mDirectOut;
+    VideoColours mColours = o20n::kNormalColours;    // of the newest picture, only for the decoder's thread
     std::atomic<bool> mCopyOnly = false;    // the app wants to read or draw the pictures
     std::vector<uint8_t> mConfig;    // SPS and PPS (and VPS), sent again with the first picture after every start of the decoder
     bool mSendConfig = true;

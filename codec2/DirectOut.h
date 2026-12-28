@@ -16,6 +16,7 @@
 
 #include <C2Buffer.h>
 
+#include "Colours.h"
 #include "lg_vdec.h"
 
 struct VideoTicket;
@@ -28,12 +29,13 @@ public:
     using Take = std::function<std::shared_ptr<C2GraphicBlock>()>;    // a free buffer, or nullptr at once
     ~DirectOut() { stop(); }
     static bool wanted();    // androidboot.o20n.direct_video=1
+    static bool hdrWanted();    // and not androidboot.o20n.hdr=0
     void start(OnFree onFree, Take take);
     void stop();    // all pictures go back
     // only a buffer that goes straight to the composer can stand for a picture. Not when an app wants to read or draw it
     static bool canShow(const std::shared_ptr<C2GraphicBlock>& block);
     // true: the picture is ours until onFree
-    bool put(const std::shared_ptr<C2GraphicBlock>& block, const decoded_buffer_t& f);
+    bool put(const std::shared_ptr<C2GraphicBlock>& block, const decoded_buffer_t& f, const VideoColours& colours = kNormalColours);
 
 private:
     struct Out {

@@ -10,6 +10,17 @@
 #include <stdint.h>
 #include <string.h>
 
+// What kind of picture it is. Brightness in cd/m2, 0: not known
+struct VideoColours {
+    int32_t type;         // 0: normal, 1: HDR10, 2: HLG
+    int32_t primaries;    // 0: BT.601, 1: BT.709, 2: BT.2020
+    int32_t mastering;    // of the screen that the film was made on
+    int32_t content;      // the brightest spot of the film
+    bool valid() const {
+        return type >= 0 && type <= 2 && primaries >= 0 && primaries <= 2 && mastering >= 0 && mastering <= 10000 && content >= 0 && content <= 10000;
+    }
+};
+
 struct VideoTicket {
     static constexpr char kMagic[16] = "o20n-video-tick";
     static constexpr uint32_t kWaiting = 0, kShown = 1;
@@ -24,6 +35,7 @@ struct VideoTicket {
     int32_t interlace;
     int32_t fields;        // half pictures to show, 2 or 3. 1 if not interlaced
     int32_t rate, rateBy;  // whole pictures a second, 0: not known
+    VideoColours colours;
     uint32_t sum;
     uint32_t state;    // written by the composer: kShown = this one is on the screen, all older ones are not needed any more
 
@@ -40,7 +52,7 @@ struct VideoTicket {
                height >= 64 && width <= 4096 && height <= 2304 && cropLeft >= 0 && cropRight >= 0 && cropTop >= 0 &&
                cropBottom >= 0 && cropLeft < width && cropRight < width && cropTop < height && cropBottom < height &&
                shownWidth() >= 16 && shownHeight() >= 16 && interlace >= 0 && interlace <= 2 && fields >= 1 && fields <= 3 &&
-               rate >= 0 && rate <= 0xffff && rateBy >= 1 && rateBy <= 0xffff;
+               rate >= 0 && rate <= 0xffff && rateBy >= 1 && rateBy <= 0xffff && colours.valid();
     }
     int shownWidth() const { return width - cropLeft - cropRight; }
     int shownHeight() const { return height - cropTop - cropBottom; }

@@ -26,6 +26,7 @@ struct Picture {
     int stride;
     int width, height;     // visible part
     bool damaged;
+    decoded_buffer_t::decoded_buffer_hdr hdr;    // what the stream says about its colours
 };
 
 class HwDecoder {

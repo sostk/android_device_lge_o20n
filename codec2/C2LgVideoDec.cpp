@@ -255,6 +255,29 @@ public:
                 .withSetter(DefaultColorAspectsSetter)
                 .build());
 
+        // with this Android says that the decoder takes HDR10 films
+        if (codec == o20n::Codec::HEVC && o20n::DirectOut::hdrWanted()) {
+            addParameter(
+                    DefineParam(mHdrStaticInfo, C2_PARAMKEY_HDR_STATIC_INFO)
+                    .withDefault(new C2StreamHdrStaticInfo::output(0u, C2HdrStaticMetadataStruct{}))
+                    .withFields({
+                        C2F(mHdrStaticInfo, mastering.red.x).inRange(0, 1),
+                        C2F(mHdrStaticInfo, mastering.red.y).inRange(0, 1),
+                        C2F(mHdrStaticInfo, mastering.green.x).inRange(0, 1),
+                        C2F(mHdrStaticInfo, mastering.green.y).inRange(0, 1),
+                        C2F(mHdrStaticInfo, mastering.blue.x).inRange(0, 1),
+                        C2F(mHdrStaticInfo, mastering.blue.y).inRange(0, 1),
+                        C2F(mHdrStaticInfo, mastering.white.x).inRange(0, 1),
+                        C2F(mHdrStaticInfo, mastering.white.y).inRange(0, 1),
+                        C2F(mHdrStaticInfo, mastering.maxLuminance).inRange(0, 65535),
+                        C2F(mHdrStaticInfo, mastering.minLuminance).inRange(0, 6.5535),
+                        C2F(mHdrStaticInfo, maxCll).inRange(0, 65535),
+                        C2F(mHdrStaticInfo, maxFall).inRange(0, 65535)
+                    })
+                    .withSetter(HdrStaticInfoSetter)
+                    .build());
+        }
+
         addParameter(
                 DefineParam(mCodedColorAspects, C2_PARAMKEY_VUI_COLOR_ASPECTS)
                 .withDefault(new C2StreamColorAspectsInfo::input(
@@ -391,7 +414,34 @@ public:
         return mColorAspects;
     }
 
+    // what the app or the file says, not every stream has it inside
+    VideoColours fromFile_l() const {
+        const int type = mDefaultColorAspects->transfer == TRANSFER_ST2084 ? 1 : mDefaultColorAspects->transfer == TRANSFER_HLG ? 2 : 0;
+        if (!type) return o20n::kNormalColours;
+        VideoColours c = {type, mDefaultColorAspects->primaries == PRIMARIES_BT709 ? 1 : 2, 0, 0};
+        if (type == 1 && mHdrStaticInfo) {
+            c.mastering = std::clamp(mHdrStaticInfo->mastering.maxLuminance, 0.f, 10000.f);
+            c.content = std::clamp(mHdrStaticInfo->maxCll, 0.f, 10000.f);
+        }
+        return c;
+    }
+
+    static C2R HdrStaticInfoSetter(bool mayBlock, C2P<C2StreamHdrStaticInfo::output> &me) {
+        (void)mayBlock;
+        auto fit = [](float v, float most) { return v > 0 ? std::min(v, most) : 0.f; };    // not a number: 0
+        auto& s = me.set();
+        for (auto* p : {&s.mastering.red, &s.mastering.green, &s.mastering.blue, &s.mastering.white}) {
+            p->x = fit(p->x, 1); p->y = fit(p->y, 1);
+        }
+        s.mastering.maxLuminance = fit(s.mastering.maxLuminance, 65535);
+        s.mastering.minLuminance = fit(s.mastering.minLuminance, 6.5535f);
+        s.maxCll = fit(s.maxCll, 65535);
+        s.maxFall = fit(s.maxFall, 65535);
+        return C2R::Ok();
+    }
+
 private:
+    std::shared_ptr<C2StreamHdrStaticInfo::output> mHdrStaticInfo;    // only when the TV shows HDR
     std::shared_ptr<C2StreamProfileLevelInfo::input> mProfileLevel;
     std::shared_ptr<C2StreamPictureSizeInfo::output> mSize;
     std::shared_ptr<C2StreamMaxPictureSizeTuning::output> mMaxSize;
@@ -418,6 +468,7 @@ bool C2LgVideoDec::startDecoder() {
     }
     mSendConfig = true;
     mSignalledEos = false;
+    mColours = o20n::kNormalColours;    // the decoder's thread is not running
     if (mDirect) {
         mCopyOnly = false;
         mDirectOut.start([this](const decoded_buffer_t& f) { mDecoder.giveBack(f); }, [this] {
@@ -531,6 +582,26 @@ c2_status_t C2LgVideoDec::fetch(C2BlockPool& pool, uint32_t w, uint32_t h, std::
     }
 }
 
+// Android has to know when the stream is HDR, else it draws it too pale. What normal streams say was never needed.
+// In the decoder's thread
+void C2LgVideoDec::setColours(const decoded_buffer_t::decoded_buffer_hdr& hdr) {
+    IntfImpl::Lock lock = mIntf->lock();
+    const VideoColours old = mColours;
+    mColours = o20n::coloursOf(hdr, old.type ? old : mIntf->fromFile_l());
+    if (mColours.type == old.type && mColours.primaries == old.primaries) return;
+    lock.unlock();
+    C2StreamColorAspectsInfo::input coded(0u, RANGE_LIMITED, PRIMARIES_UNSPECIFIED, TRANSFER_UNSPECIFIED, MATRIX_UNSPECIFIED);
+    if (mColours.type) {
+        coded.range = hdr.video_full_range_flag == 1 ? RANGE_FULL : RANGE_LIMITED;
+        coded.primaries = mColours.primaries == 2 ? PRIMARIES_BT2020 : mColours.primaries ? PRIMARIES_BT709 : PRIMARIES_BT601_625;
+        coded.transfer = mColours.type == 1 ? TRANSFER_ST2084 : TRANSFER_HLG;
+        coded.matrix = mColours.primaries == 2 ? MATRIX_BT2020 : mColours.primaries ? MATRIX_BT709 : MATRIX_BT601;
+    }
+    std::vector<std::unique_ptr<C2SettingResult>> failures;
+    if (mIntf->config({&coded}, C2_MAY_BLOCK, &failures) != C2_OK) ALOGE("cannot set the colours");
+    ALOGI("the stream is %s, made for %d cd/m2, brightest %d", mColours.type == 1 ? "HDR10" : mColours.type ? "HLG" : "not HDR", mColours.mastering, mColours.content);
+}
+
 // in the decoder's thread
 void C2LgVideoDec::onPicture(const o20n::Picture& p) {
     std::shared_ptr<C2BlockPool> pool;
@@ -545,6 +616,7 @@ void C2LgVideoDec::onPicture(const o20n::Picture& p) {
         return;
     }
     if (p.damaged) ALOGW("picture %llu is damaged", (unsigned long long)p.index);
+    setColours(p.hdr);
 
     Out out;
     std::shared_ptr<C2GraphicBlock> block;
@@ -586,6 +658,11 @@ bool C2LgVideoDec::onRaw(uint64_t index, const decoded_buffer_t& f) {
         return true;
     }
     if (mCopyOnly) return false;
+    setColours(f.hdr);
+    if (mColours.type && !o20n::DirectOut::hdrWanted()) {    // Android makes a normal picture of it
+        mCopyOnly = true;
+        return false;
+    }
     const int w = f.width - f.crop_left - f.crop_right, h = f.height - f.crop_top - f.crop_bottom;
     if (w < 64 || h < 64) return false;
     const uint32_t bw = ticketPicture(w, w), bh = ticketPicture(h, w);
@@ -607,7 +684,7 @@ bool C2LgVideoDec::onRaw(uint64_t index, const decoded_buffer_t& f) {
         mCopyOnly = true;
         return false;
     }
-    if (!mDirectOut.put(block, f)) return false;
+    if (!mDirectOut.put(block, f, mColours)) return false;
     if (f.error_blocks) ALOGW("picture %llu is damaged", (unsigned long long)index);
     Out out;
     out.buffer = createGraphicBuffer(block, C2Rect(bw, bh));

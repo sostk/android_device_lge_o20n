@@ -9,6 +9,7 @@
 #include <stdint.h>
 
 #include "../gralloc/video_ticket.h"
+#include "Hdr.h"
 
 class VideoPlane {
 public:
@@ -24,6 +25,7 @@ private:
         bool operator==(const Rect&) const = default;
     };
     bool open();
+    void setColours(const VideoColours& c);
     void setRate(const VideoTicket& t);
     bool setWindow(const Rect& in, int width, int height, const Rect& out);
 
@@ -34,5 +36,7 @@ private:
     Rect mIn = {}, mOut = {};
     const bool mFields;     // half pictures as such, off with androidboot.o20n.fields=0
     int mRate = 0;          // as VO_SET_FRAMERATE_ES wants it
+    Hdr mHdr;
+    Hdr::Picture mPicture;       // what the display hardware was told, normal at first
     bool mInterlaced = false;    // since this video started
 };

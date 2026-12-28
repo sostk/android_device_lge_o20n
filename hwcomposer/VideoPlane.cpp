@@ -88,12 +88,26 @@ void VideoPlane::hide() {
     }
     if (mWindow >= 0) {
         setWindowControl(mWindow, kVscConnectInfo, vsc_connect_info{kFromNothing, 0, 0, kToNothing});
+        setColours({0, 1, 0, 0});    // for whatever is shown there next
         ::close(mWindow);
     }
     mVo = mWindow = -1;
     mNumber = 0;
     mWidth = mHeight = mStride = 0;
     mIn = mOut = {};
+}
+
+// Normal pictures come out right without a word, so only when HDR starts, changes or ends
+void VideoPlane::setColours(const VideoColours& c) {
+    Hdr::Picture p;
+    if (c.type) {
+        p.type = c.type == 1 ? Hdr::HDR10 : Hdr::HLG;
+        p.colours = c.primaries;
+        if (p.type == Hdr::HDR10) p.peak = Hdr::peak(c.mastering, c.content);
+    }
+    if (p == mPicture) return;
+    mHdr.set(mWindow, p);
+    mPicture = p;
 }
 
 // Half pictures follow the display's own clock, that needs the true rate: at 60 a second it would show the first half again before
@@ -154,6 +168,7 @@ bool VideoPlane::show(const VideoTicket& t, const hwc_frect_t& from, const hwc_r
     }
 
     if (t.number != mNumber) {
+        setColours(t.colours);
         if (newSize) mInterlaced = false;
         setRate(t);
         int waiting = 0;

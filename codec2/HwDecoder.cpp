@@ -58,7 +58,7 @@ bool codecWanted(Codec c) { return !isMpeg(c) || mpegRaster() || property_get_bo
 
 bool HwDecoder::openScaler() {
     return mScaler.open([this](const HwScaler::Result& r) {
-                            mOnPicture({(uint64_t)r.from.timestamp / kTick, r.y, r.uv, r.stride, r.width, r.height, r.from.error_blocks != 0});
+                            mOnPicture({(uint64_t)r.from.timestamp / kTick, r.y, r.uv, r.stride, r.width, r.height, r.from.error_blocks != 0, r.from.hdr});
                         }, [this](const decoded_buffer_t& f) { giveBack(f); });
 }
 
@@ -180,7 +180,7 @@ void HwDecoder::toPicture(const decoded_buffer_t& f) {
     }
     if (y && uv) {
         mOnPicture({(uint64_t)f.timestamp / kTick, y + (size_t)top * f.stride + left,
-                    uv + (size_t)(top / 2) * f.stride + left, f.stride, w, h, f.error_blocks != 0});
+                    uv + (size_t)(top / 2) * f.stride + left, f.stride, w, h, f.error_blocks != 0, f.hdr});
     } else {
         ALOGE("cannot use picture %dx%d stride %d at %08x", w, h, f.stride, f.phys_y);
     }

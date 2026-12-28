@@ -44,6 +44,7 @@ struct Handle {
 }  // namespace
 
 bool DirectOut::wanted() { return property_get_bool("ro.boot.o20n.direct_video", false); }
+bool DirectOut::hdrWanted() { return wanted() && property_get_bool("ro.boot.o20n.hdr", true); }
 
 void DirectOut::start(OnFree onFree, Take take) {
     stop();
@@ -86,7 +87,7 @@ static void setFields(VideoTicket& t, const decoded_buffer_t& f) {
     t.rate = n; t.rateBy = by;
 }
 
-bool DirectOut::put(const std::shared_ptr<C2GraphicBlock>& block, const decoded_buffer_t& f) {
+bool DirectOut::put(const std::shared_ptr<C2GraphicBlock>& block, const decoded_buffer_t& f, const VideoColours& colours) {
     Handle b(block);
     if (!b.h) return false;
     bool black;
@@ -114,6 +115,7 @@ bool DirectOut::put(const std::shared_ptr<C2GraphicBlock>& block, const decoded_
     t.y = f.addr_y; t.cb = f.addr_cb; t.cr = f.addr_cr;
     t.priv = f.vdec_priv;
     setFields(t, f);
+    t.colours = colours;
     t.state = VideoTicket::kWaiting;
     t.sum = t.check();
     if (!t.valid()) {
