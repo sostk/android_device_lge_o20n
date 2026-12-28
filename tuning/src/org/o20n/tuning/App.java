@@ -10,6 +10,7 @@ public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        Standby.start(this);
         // also called once right away
         getSystemService(AudioManager.class).registerAudioDeviceCallback(new AudioDeviceCallback() {
             @Override

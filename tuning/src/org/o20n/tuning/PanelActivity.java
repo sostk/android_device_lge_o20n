@@ -9,6 +9,7 @@ import android.widget.TextView;
 public class PanelActivity extends RowsActivity {
     private TextView mPicture;
     private TextView mSound;
+    private TextView mStandby;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -19,6 +20,7 @@ public class PanelActivity extends RowsActivity {
     void addRows() {
         mPicture = row(R.string.picture, null, () -> startActivity(new Intent(this, PictureActivity.class)));
         mSound = row(R.string.sound, null, () -> startActivity(new Intent(this, SoundActivity.class)));
+        mStandby = row(R.string.standby, null, () -> startActivity(new Intent(this, StandbyActivity.class)));
         row(R.string.all_settings, null, () -> {
             startActivity(new Intent(Settings.ACTION_SETTINGS));
             finish();
@@ -29,5 +31,6 @@ public class PanelActivity extends RowsActivity {
     void show() {
         mPicture.setText(getResources().getStringArray(R.array.picture_modes)[Picture.mode(this).ordinal()]);
         mSound.setText(getResources().getStringArray(R.array.sound_modes)[Sound.mode(this).ordinal()]);
+        mStandby.setText(getResources().getStringArray(R.array.power_button)[Standby.mode(this)]);
     }
 }

@@ -2,6 +2,7 @@ genfscon sysfs /class/gpio                                    u:object_r:sysfs_o
 genfscon sysfs /devices/platform/amba/fd420000.gpio/gpio      u:object_r:sysfs_o20n_gpio:s0
 genfscon sysfs /module/hid_lgmagic_remote/parameters          u:object_r:sysfs_magic_remote:s0
 genfscon sysfs /module/o20n_picture/parameters                u:object_r:sysfs_o20n_picture:s0
+genfscon sysfs /module/o20n_standby/parameters                u:object_r:sysfs_o20n_standby:s0
 genfscon sysfs /devices/platform/wfm                          u:object_r:sysfs_o20n_tuner:s0
 genfscon proc /lg/pm/mp_enable                                u:object_r:proc_o20n_speed:s0
 genfscon proc /sys/vm/swappiness                              u:object_r:proc_o20n_speed:s0

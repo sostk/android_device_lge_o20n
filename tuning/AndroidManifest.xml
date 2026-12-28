@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_ROUTING" />
     <uses-permission android:name="android.permission.HDMI_CEC" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- off after some hours in standby -->
+    <uses-permission android:name="android.permission.SHUTDOWN" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application
@@ -43,6 +45,8 @@
         <activity android:name=".FormatActivity" android:label="@string/hdmi_format" android:exported="false"
             android:launchMode="singleTop" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|navigation" />
         <activity android:name=".ShapeActivity" android:label="@string/shape" android:exported="false"
+            android:launchMode="singleTop" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|navigation" />
+        <activity android:name=".StandbyActivity" android:label="@string/standby" android:exported="false"
             android:launchMode="singleTop" android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|navigation" />
         <receiver android:name=".ButtonReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">

@@ -4,3 +4,5 @@ type sysfs_magic_remote, fs_type, sysfs_type;
 type proc_o20n_speed, fs_type, proc_type;
 # contrast, brightness, colour and tint
 type sysfs_o20n_picture, fs_type, sysfs_type;
+# what the power button does
+type sysfs_o20n_standby, fs_type, sysfs_type;

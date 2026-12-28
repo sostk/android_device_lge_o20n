@@ -9,3 +9,5 @@ allow hal_graphics_composer_default video_device:chr_file rw_file_perms;
 allow hal_graphics_composer_default o20n_hdmi_device:chr_file rw_file_perms;
 # the aspect ratio for them (tuning/)
 get_prop(hal_graphics_composer_default, vendor_o20n_prop)
+# standby: the panel goes black
+r_dir_file(hal_graphics_composer_default, sysfs_o20n_standby)

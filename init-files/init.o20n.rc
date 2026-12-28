@@ -60,7 +60,9 @@ on boot
     # It never slows the processor down when it gets hot, it only lowers the voltage a little at 80 degrees. That part stays on
     write /proc/lg/pm/mp_enable 0
     setprop sys.usb.configfs 0
-    # power only turns Android's screen off: nobody knows yet if the TV wakes up again from the kernel's sleep
+    # what the power button does (tuning/). The TV's real standby is only for tests, with androidboot.o20n.sleep=1 and
+    # o20n_standby.allow_sleep=1. Otherwise the processor never sleeps
+    chown system system /sys/module/o20n_standby/parameters/mode
     write /sys/power/wake_lock o20n
     # the settings of the Magic Remote (magicremote/)
     chown system system /sys/module/hid_lgmagic_remote/parameters/pointer
@@ -73,6 +75,9 @@ on boot
     chown system system /sys/module/o20n_picture/parameters/brightness
     chown system system /sys/module/o20n_picture/parameters/saturation
     chown system system /sys/module/o20n_picture/parameters/hue
+
+on boot && property:ro.boot.o20n.sleep=1
+    write /sys/power/wake_unlock o20n
 
 # adb over the network on debug builds. Android only starts it for a USB cable, which the TV can't have.
 on property:sys.boot_completed=1 && property:ro.debuggable=1

@@ -8,7 +8,8 @@
 
 class Standby {
 public:
-    // from Android, whenever the screen goes on or off. Only with persist.vendor.o20n.standby=1
+    // from Android, whenever the screen goes on or off. Only with 1 or 2 in
+    // /sys/module/o20n_standby/parameters/mode, which the settings write (tuning/)
     void screen(bool on);
 
 private:

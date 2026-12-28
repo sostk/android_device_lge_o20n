@@ -7,12 +7,22 @@ android_app {
     certificate: "platform",
     system_ext_specific: true,
     // Programs the TV has no use for, left out of the image: trying other Android images, LineageOS updates (there are none for
-    // this TV), a chip for payment cards, the calendar, updates for Google's own remotes
+    // this TV), a chip for payment cards, the calendar, updates for Google's own remotes, printing, cameras, backups to a
+    // computer, reports about problems to Google, and a program that only sets a list of settings, which is empty.
+    // Google's own backup of apps doesn't need any of them
     overrides: [
+        "BackupRestoreConfirmation",
+        "CameraExtensionsProxy",
         "DfuService",
         "DynamicSystemInstallationService",
         "GoogleCalendarSyncAdapter",
+        "GoogleFeedback",
+        "LocalTransport",
+        "PrintSpooler",
         "SecureElement",
+        "SharedStorageBackup",
+        "SimpleSettingsConfig",
+        "TvFeedbackConsent",
         "Updater",
     ],
     dex_preopt: {

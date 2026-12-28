@@ -4,7 +4,6 @@
 #define LOG_TAG "standby.o20n"
 #include "Standby.h"
 
-#include <cutils/properties.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/videodev2.h>
@@ -15,8 +14,17 @@
 #include <unistd.h>
 
 namespace {
-constexpr char kPanel[] = "/dev/video40";
+constexpr char kPanel[] = "/dev/video40", kMode[] = "/sys/module/o20n_standby/parameters/mode";
 constexpr uint32_t kMute = V4L2_CID_USER_BASE + 0x4000 + 3;    // V4L2_CID_EXT_VBE_MUTE
+
+bool wanted() {
+    char mode = '0';
+    const int fd = open(kMode, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;    // an older kernel
+    if (TEMP_FAILURE_RETRY(read(fd, &mode, 1)) != 1) mode = '0';
+    close(fd);
+    return mode == '1' || mode == '2';
+}
 }  // namespace
 
 bool Standby::black(bool on) {
@@ -37,7 +45,7 @@ void Standby::screen(bool on) {
     const bool dark = !on;
     if (mBlack == dark) return;
     // a panel that is black gets its picture back even if somebody turned standby off meanwhile
-    if (mBlack != 1 && !property_get_bool("persist.vendor.o20n.standby", false)) return;
+    if (mBlack != 1 && !wanted()) return;
     if (!black(dark)) return;
     mBlack = dark;
     ALOGI("panel %s", dark ? "black" : "on");

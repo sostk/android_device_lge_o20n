@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app">Picture and sound</string>
-    <string name="failed">The TV\'s picture driver did not take this setting</string>
+    <string name="failed">The TV did not take this setting</string>
 
     <string name="panel">TV settings</string>
     <string name="panel_hint">Hold the settings button to open all settings.</string>
+    <string name="standby">Standby</string>
+    <string name="standby_hint">What the power button does. Android keeps running, except in deep standby. Hold the power button to switch the TV off completely.</string>
+    <string name="standby_hint_no_off">What the power button does. Android keeps running, except in deep standby. To switch the TV off completely, hold the power button: it starts again with webOS and can be switched off there.</string>
+    <string name="power_button">Power button</string>
+    <string-array name="power_button"><item>Screen off</item><item>Panel dark</item><item>Deep standby</item></string-array>
+    <string name="off_after">Switch off after</string>
+    <string name="never">Never</string>
+    <plurals name="hours"><item quantity="one">%1$d hour</item><item quantity="other">%1$d hours</item></plurals>
     <string name="all_settings">All settings</string>
 
     <string name="picture">Picture</string>
