@@ -1,0 +1,13 @@
+diff --git a/Android.bp b/Android.bp
+index 2284d60..2dbe2b6 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -133,7 +133,7 @@ android_app {
+     name: "TvSettingsTwoPanel",
+     manifest: "Settings/AndroidManifest.xml",
+     dex_preopt: {
+-        profile: "two-panel-baseline-profile.txt",
++        profile: "//device/lge/o20n:o20n-profile-TvSettingsTwoPanel",
+     },
+     srcs: [
+         ":TvSettingsSrc",

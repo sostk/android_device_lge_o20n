@@ -17,4 +17,18 @@ are thrown out and read again all the time, and the TV crawls. Against that:
   380 of them a second. In the emulator with a drive as slow as the stick, a start reads 30 % less. Made from the finished image with
   `squash/squash.py`, `squash/check.py` compares the two. Needs kernel 336ecbab or newer. How much time the TV needs to unpack is not measured yet.
 
+- Google Cast can't be kept from starting: voice search starts it too when its own start receivers are off. Tried and measured, no gain.
+- **Files of the start in one go** (off, boot option `androidboot.o20n.preload=1`): `preload/o20n-preload` reads 350 MB in the order Android needs them,
+  while memory is still free. The list comes from a recorded start, `preload/make-list.py`. Best with a compressed system that is sorted the same way
+  (`-sort`).
+
+- **Only the code that runs is compiled** for six big apps (system interface, Live TV, home screen, Settings, recommendations, remote service):
+  25 MB instead of 153. Measured in QEMU at the speed of the USB drive: opening five apps the first time 72 to 84 s (five runs) instead of 84 to 91 (two runs),
+  50 to 85 MB more free memory after the start, hardly any swapping. Opening them again was not clearly faster.
+  - `profiles/record-use.sh` runs in the emulator (`prepare`, then the parts, then `save`), `profiles/use-profile.py` turns a recording into a list.
+    Everything that ran is marked hot, because with low memory the compiler takes only hot code.
+  - Our own apps have text lists that survive changes of the app. The lists of the Google apps only fit one exact version, record them again
+    after an update.
+  - Live TV: all of the app's own code is in the list, watching a channel can't be recorded in QEMU.
+
 What was closed and why: `logcat -s lowmemorykiller`.

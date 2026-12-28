@@ -36,17 +36,18 @@ PRODUCT_DEXPREOPT_SPEED_APPS += \
     ContactsProvider \
     LeanbackIME \
     LineageSettingsProvider \
-    LiveTv \
     MediaProviderLegacy \
     NetworkStack \
     PackageInstaller_tv \
-    AtvRemoteService \
     GoogleServicesFramework \
-    TVLauncher \
-    TVRecommendations \
-    TvProvider \
-    TvSettingsTwoPanel \
-    TvSystemUI
+    TvProvider
+
+# Compiled by a list of the code that really ran (docs/memory.md): 25 instead of 153 MB. LiveTv, TvSettingsTwoPanel and TvSystemUI
+# have theirs in profiles/, the Google apps next to them in vendor/gapps_tv/profiles. Without a list they are compiled whole.
+$(foreach a,AtvRemoteService TVLauncher TVRecommendations,\
+    $(if $(wildcard vendor/gapps_tv/profiles/$(a).prof),,$(eval PRODUCT_DEXPREOPT_SPEED_APPS += $(a))))
+# LineageOS sets speed: Android would compile all of the system interface again when the TV is idle
+PRODUCT_PRODUCT_PROPERTIES += dalvik.vm.systemuicompilerfilter=speed-profile
 
 # Graphics: apps -> ANGLE (OpenGL ES) -> Vulkan. Vulkan is the Mali driver from the vendor tree. With
 # androidboot.hardware.vulkan=pastel on the kernel command line it is SwiftShader (drawn by the processor), for the emulator.

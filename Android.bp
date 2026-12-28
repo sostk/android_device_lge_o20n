@@ -26,3 +26,20 @@ install_symlink {
     installed_location: "firmware/audio_dsp1.bin",
     symlink_target: "audio_b0_dsp1.bin",
 }
+
+// Which code of these apps really runs, recorded with profiles/record-use.sh. The build compiles only that.
+filegroup {
+    name: "o20n-profile-LiveTv",
+    srcs: ["profiles/LiveTv.txt"],
+    visibility: ["//visibility:public"],
+}
+filegroup {
+    name: "o20n-profile-TvSettingsTwoPanel",
+    srcs: ["profiles/TvSettingsTwoPanel.txt"],
+    visibility: ["//visibility:public"],
+}
+filegroup {
+    name: "o20n-profile-TvSystemUI",
+    srcs: ["profiles/TvSystemUI.txt"],
+    visibility: ["//visibility:public"],
+}

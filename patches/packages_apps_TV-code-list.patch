@@ -1,0 +1,14 @@
+diff --git a/Android.bp b/Android.bp
+index 5e813f8..99ace28 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -119,6 +119,9 @@ java_defaults {
+ 
+ android_app {
+     name: "LiveTv",
++    dex_preopt: {
++        profile: "//device/lge/o20n:o20n-profile-LiveTv",
++    },
+     defaults: ["LiveTv_defaults"],
+     additional_manifests: ["AndroidManifest_all_inputs.xml"],
+     lint: {
