@@ -23,7 +23,7 @@ constexpr auto kLookEvery = std::chrono::milliseconds(250);
 
 // LG's additions to V4L2, linux/v4l2-ext/videodev2-ext.h
 constexpr uint32_t kHdmi = V4L2_CID_USER_BASE + 0x5000, kVsc = V4L2_CID_USER_BASE + 0x2000;
-constexpr uint32_t kTiming = kHdmi + 0, kDrm = kHdmi + 1, kAvi = kHdmi + 4, kConnected = kHdmi + 8, kDisconnect = kHdmi + 12;
+constexpr uint32_t kTiming = kHdmi + 0, kDrm = kHdmi + 1, kAvi = kHdmi + 4, kDolby = kHdmi + 6, kConnected = kHdmi + 8, kDisconnect = kHdmi + 12;
 constexpr uint32_t kWinRegion = kVsc + 0, kConnectInfo = kVsc + 12;
 constexpr uint32_t kFromNothing = 0, kFromHdmi = 3, kToNothing = 0, kToDisplay = 1;
 struct rect16 { uint16_t x, y, w, h; };
@@ -49,6 +49,7 @@ struct avi_info {
     uint32_t packetStatus;
     uint8_t packet[31];
 };
+struct dolby_info { uint32_t port, type; };
 struct connection_state { uint32_t port; uint8_t state; };
 struct win_region { rect16 crop, size, out; uint32_t rotation; };
 struct connect_info { uint32_t source; uint8_t index, attr; uint32_t to; };
@@ -156,6 +157,13 @@ HdmiInput::Size HdmiInput::signal() {
 // what the device says about its picture
 Hdr::Picture HdmiInput::kind(const Size& s) {
     Hdr::Picture p;
+    // these pictures look wrong without LG's library, so only when the devices were told that we take them (hdmi/)
+    static const bool dolby = property_get_bool("ro.boot.o20n.dolby_vision", false);
+    dolby_info v = {(uint32_t)mPort, 0};
+    if (dolby && control(mPorts, false, kDolby, &v) && v.type) {
+        p.type = v.type == 3 ? Hdr::DOLBY_LL : Hdr::DOLBY;
+        return p;
+    }
     drm_info d = {};
     d.port = mPort;
     if (control(mPorts, false, kDrm, &d) && (d.eotf == 2 || d.eotf == 3)) p.type = d.eotf == 2 ? Hdr::HDR10 : Hdr::HLG;

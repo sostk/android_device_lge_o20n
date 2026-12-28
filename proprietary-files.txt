@@ -27,6 +27,22 @@ lgse/standard.txt:vendor/etc/lgse/standard.txt
 # LG's HDR brightness curves and colours for the panel
 hdr/hdr.bin:vendor/etc/hdr.bin
 
+# LG's Dolby Vision library with webOS' C library, and dolby/o20n-dolby.c. Made with dolby/build.sh
+dolby/o20n-dolby:vendor/bin/o20n-dolby;MAKE_COPY_RULE_ONLY
+dolby/ld-linux.so.3:vendor/bin/o20n-dolby-ld;MAKE_COPY_RULE_ONLY
+dolby/dolby.txt:vendor/etc/dolby.txt
+dolby/libaudcommon.so.1:vendor/lib/o20n-dolby/libaudcommon.so.1
+dolby/libc.so.6:vendor/lib/o20n-dolby/libc.so.6
+dolby/libdl.so.2:vendor/lib/o20n-dolby/libdl.so.2
+dolby/libgcc_s.so.1:vendor/lib/o20n-dolby/libgcc_s.so.1
+dolby/libhma.so.2:vendor/lib/o20n-dolby/libhma.so.2
+dolby/libkadaptor.so.2:vendor/lib/o20n-dolby/libkadaptor.so.2
+dolby/liblogs.so.2:vendor/lib/o20n-dolby/liblogs.so.2
+dolby/libm.so.6:vendor/lib/o20n-dolby/libm.so.6
+dolby/libpthread.so.0:vendor/lib/o20n-dolby/libpthread.so.0
+dolby/librpu_m.so:vendor/lib/o20n-dolby/librpu_m.so;MAKE_COPY_RULE_ONLY
+dolby/librt.so.1:vendor/lib/o20n-dolby/librt.so.1
+
 # Graphics
 malisx2/vulkan.o20n.so:vendor/lib64/hw/vulkan.o20n.so;FIX_SONAME
 

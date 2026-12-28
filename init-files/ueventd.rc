@@ -20,6 +20,8 @@
 /dev/video40          0660  system      graphics
 # brightness curve and colours of that window, for HDR
 /dev/video50          0660  system      graphics
+# LG's Dolby Vision library
+/dev/video240         0660  system      graphics
 /dev/fwload_*         0600  root    root
 # Bluetooth
 /dev/stpbt            0660  bluetooth  bluetooth

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Tells the display hardware what kind of picture comes in on the video plane: normal, HDR10 or HLG, and in which colours. It then
-// gets the brightness curve and the colours for this panel, with the numbers and in the order of LG's own software.
+// gets the brightness curve and the colours for this panel, with the numbers and in the order of LG's own software. For Dolby Vision
+// LG's library does the curve and the colours, see dolby/.
 //
 #pragma once
 
@@ -12,7 +13,7 @@
 
 class Hdr {
 public:
-    enum Type { SDR, HDR10, HLG };
+    enum Type { SDR, HDR10, HLG, DOLBY, DOLBY_LL };   // LL: low latency, the device has done a part of the work
     struct Picture {
         Type type = SDR;
         int colours = 1;    // 0: BT.601, 1: BT.709, 2: BT.2020

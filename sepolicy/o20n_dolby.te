@@ -1,0 +1,15 @@
+# runs LG's Dolby Vision library, see dolby/o20n-dolby.c
+type o20n_dolby, domain;
+type o20n_dolby_exec, exec_type, vendor_file_type, file_type;
+type o20n_dolby_ld_exec, vendor_file_type, file_type;
+
+init_daemon_domain(o20n_dolby)
+
+# the loader of webOS' C library. init looks at it too, before the program is on its own
+allow { init o20n_dolby } o20n_dolby_ld_exec:file { r_file_perms execute map };
+
+allow o20n_dolby video_device:chr_file rw_file_perms;
+allow o20n_dolby self:capability sys_nice;
+# the library looks for the panel's kind there
+allow o20n_dolby proc_cmdline:file r_file_perms;
+userdebug_or_eng(`allow o20n_dolby kmsg_debug_device:chr_file { open getattr write append ioctl };')

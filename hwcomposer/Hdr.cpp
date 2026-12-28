@@ -105,10 +105,11 @@ void Hdr::set(int window, const Picture& p) {
         ALOGE("%s: %s", kPicture, strerror(errno));
         return;     // only half of it would be worse than nothing
     }
-    static constexpr int kWindowTypes[] = {0, 1, 3};
-    static constexpr uint32_t kPqTypes[] = {0, 2, 3};
+    static constexpr int kWindowTypes[] = {0, 1, 3, 2, 5};
+    static constexpr uint32_t kPqTypes[] = {0, 2, 3, 1, 1};
     const uint32_t type = kPqTypes[p.type];
-    ALOGI("the picture is %s, colours %d, up to %d cd/m2", p.type == HDR10 ? "HDR10" : p.type == HLG ? "HLG" : "SDR", p.colours, p.peak);
+    static constexpr const char* kNames[] = {"SDR", "HDR10", "HLG", "Dolby Vision", "Dolby Vision, low latency"};
+    ALOGI("the picture is %s, colours %d, up to %d cd/m2", kNames[p.type], p.colours, p.peak);
 
     v4l2_control c = {kWindowType, kWindowTypes[p.type]};
     if (const int r = TEMP_FAILURE_RETRY(ioctl(window, VIDIOC_S_CTRL, &c))) ALOGE("HDR, window: %d %s", r, r < 0 ? strerror(errno) : "");
@@ -128,8 +129,9 @@ void Hdr::set(int window, const Picture& p) {
     const matrix_v3 to = {mTables->panel[p.colours == 2], mTables->dark};
     send(kMatrix, 3, &to, sizeof(to));
 
-    send(kColour, 1, mTables->colour[p.type], sizeof(mTables->colour[0]));
-    if (p.type == SDR) return;
+    const bool curve = p.type == HDR10 || p.type == HLG;
+    send(kColour, 1, mTables->colour[curve ? p.type : SDR], sizeof(mTables->colour[0]));
+    if (!curve) return;
     if (p.type == HLG) send(kHlgGain, 1, mTables->hlgGain, sizeof(mTables->hlgGain));
     tone t;
     t.type = type;

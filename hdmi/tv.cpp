@@ -28,7 +28,7 @@ int Io::open(const char* path) { return ::open(path, O_RDWR | O_CLOEXEC); }
 int Io::ioctl(int fd, unsigned long request, void* arg) { return ::ioctl(fd, request, arg); }
 
 /* A plain 4K TV with stereo sound, or also Dolby Digital and Dolby Digital Plus, or HDR10 and HLG. A device reads its place in the HDMI tree from it, CEC and ARC need that. */
-std::array<uint8_t, 256> makeEdid(int port, bool dolby, bool hdr) {
+std::array<uint8_t, 256> makeEdid(int port, bool dolby, bool hdr, bool dolbyVision) {
     std::array<uint8_t, 256> e{};
     static const uint8_t base[126] = {
             0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x1e, 0x6d, 0x20, 0x00, 1, 1, 1, 1, /* GSM */
@@ -51,7 +51,7 @@ std::array<uint8_t, 256> makeEdid(int port, bool dolby, bool hdr) {
             0x67, 0xd8, 0x5d, 0xc4, 1, 600 / 5, 0x80, 0x00}; /* HDMI 2.0 */
 
     if (hdr) {
-        /* the same as from LG's software, but without Dolby Vision */
+        /* the same as from LG's software */
         const uint8_t picture[] = {
                 0xe3, 0x05, 0xc0, 0x00, /* BT.2020, YCbCr and RGB */
                 0xe3, 0x06, 0x0d, 0x01, /* SDR, HDR10, HLG */
@@ -59,6 +59,9 @@ std::array<uint8_t, 256> makeEdid(int port, bool dolby, bool hdr) {
         more[more.size() - 8 - 2] = 0xb8; /* 30 and 36 bits */
         more[more.size() - 1] = 0x03; /* also in 4:2:0 */
         more.insert(more.end(), picture, picture + sizeof(picture));
+        /* Dolby Vision, normal and low latency, with this panel's black, white and colours: LG's 21Y_Criterion_3A */
+        const uint8_t vision[] = {0xeb, 0x01, 0x46, 0xd0, 0x00, 0x48, 0x03, 0x76, 0x82, 0x5e, 0x6d, 0x95};
+        if (dolbyVision) more.insert(more.end(), vision, vision + sizeof(vision));
     }
     if (dolby) {
         const uint8_t formats[] = {
@@ -127,7 +130,7 @@ bool Tv::writeEdids() {
     bool ok = true;
     mDolby = mDolbyWanted ? mDolbyWanted() : 0;
     for (int port = 1; port <= kPorts; port++) {
-        auto data = makeEdid(port, mDolby >> (port - 1) & 1, mHdr);
+        auto data = makeEdid(port, mDolby >> (port - 1) & 1, mHdr, mDolbyVision);
         struct v4l2_ext_hdmi_edid edid = {};
         edid.port = port;
         edid.size = V4L2_EXT_HDMI_EDID_SIZE_256;
@@ -288,7 +291,10 @@ void Tv::onHotplug(std::function<void(int, bool)> f) {
     mHotplug = std::move(f);
     mSeen = {};
 }
-void Tv::hdr(bool on) { mHdr = on; }
+void Tv::hdr(bool on, bool dolbyVision) {
+    mHdr = on;
+    mDolbyVision = dolbyVision;
+}
 void Tv::dolby(std::function<int()> wanted) { mDolbyWanted = std::move(wanted); }
 void Tv::onCable(std::function<void(int, bool)> f) {
     std::lock_guard<std::mutex> l(mLock);
