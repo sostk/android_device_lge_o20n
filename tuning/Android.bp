@@ -6,6 +6,15 @@ android_app {
     sdk_version: "system_current",
     certificate: "platform",
     system_ext_specific: true,
+    // Programs the TV has no use for, left out of the image: trying other Android images, LineageOS updates (there are none for
+    // this TV), a chip for payment cards, the calendar, updates for Google's own remotes
+    overrides: [
+        "DfuService",
+        "DynamicSystemInstallationService",
+        "GoogleCalendarSyncAdapter",
+        "SecureElement",
+        "Updater",
+    ],
     dex_preopt: {
         enabled: true,
     },

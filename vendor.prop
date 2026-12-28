@@ -12,6 +12,9 @@ ro.surface_flinger.supports_background_blur=0
 ## Bluetooth
 vendor.ser.bt-uart=/dev/stpbt
 
+## Memory: the kernel can't measure pressure the new way, so close apps by free memory and cache (needs patches/system_memory_lmkd)
+ro.lmk.use_minfree_levels=true
+
 ## HDMI: a TV, not a player
 ro.hdmi.cec_device_types=tv
 ro.hdmi.device_type=0

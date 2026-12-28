@@ -22,6 +22,11 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init-files/o20n-tuner.sh:$(TARGET_COPY_OUT_VENDOR)/bin/o20n-tuner \
     $(LOCAL_PATH)/init-files/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
+# Android sorts programs of devices that started with version 11 into groups of a kernel feature LG's kernel doesn't have, and
+# then nothing was sorted at all. These are Android 15's own rules for the same names
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/init-files/task_profiles.json:$(TARGET_COPY_OUT_VENDOR)/etc/task_profiles.json
+
 # Compiled at build time. Without a profile the build only checks an app, and then the TV's slow processor interprets it.
 PRODUCT_SYSTEM_SERVER_COMPILER_FILTER := speed
 PRODUCT_DEXPREOPT_SPEED_APPS += \
@@ -79,6 +84,12 @@ PRODUCT_PACKAGES += android.hardware.tv.hdmi-service.o20n
 
 # settings of the Magic Remote, in Android's settings while one is connected
 PRODUCT_PACKAGES += MagicRemoteSettings MagicRemoteOverlay
+
+DEVICE_PACKAGE_OVERLAYS += $(LOCAL_PATH)/overlay
+
+# programs that don't start after every boot anymore
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/sysconfig/o20n-quiet-start.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/sysconfig/o20n-quiet-start.xml
 
 # picture and sound modes and values, in the settings under Display and sound
 PRODUCT_PACKAGES += PictureSoundSettings

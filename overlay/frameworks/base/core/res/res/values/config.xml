@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Close apps nobody uses when less than this is free (kB). The normal value, 315 MB, is made for devices without compressed memory
+         and closed the remote control and voice search services while there was still plenty of room -->
+    <integer name="config_lowMemoryKillerMinFreeKbytesAbsolute">131072</integer>
+</resources>

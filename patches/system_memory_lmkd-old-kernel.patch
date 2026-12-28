@@ -1,0 +1,29 @@
+diff --git a/lmkd.cpp b/lmkd.cpp
+index 54129c7..6fce609 100644
+--- a/lmkd.cpp
++++ b/lmkd.cpp
+@@ -1864,7 +1864,14 @@ static int zoneinfo_parse(struct zoneinfo *zi) {
+         if (sscanf(line, "Node %d, zone %" STRINGIFY(LINE_MAX) "s", &node_id, zone_name) == 2) {
+             if (!node || node->id != node_id) {
+                 line = strtok_r(NULL, "\n", &save_ptr);
+-                if (strncmp(line, NODE_STATS_MARKER, strlen(NODE_STATS_MARKER)) != 0) {
++                if (!line) break;
++                /*
++                 * Kernels before 4.8 have no per-node stats at all, their zones start with
++                 * "pages free". That line isn't needed, nr_free_pages follows.
++                 */
++                bool no_node_stats = strncmp(line, "  pages free", strlen("  pages free")) == 0;
++                if (!no_node_stats &&
++                    strncmp(line, NODE_STATS_MARKER, strlen(NODE_STATS_MARKER)) != 0) {
+                     /*
+                      * per-node stats are only present in the first non-empty zone of
+                      * the node.
+@@ -1885,7 +1892,7 @@ static int zoneinfo_parse(struct zoneinfo *zi) {
+                 node = &zi->nodes[node_idx];
+                 node->id = node_id;
+                 zone_idx = 0;
+-                if (!zoneinfo_parse_node(&save_ptr, node)) {
++                if (!no_node_stats && !zoneinfo_parse_node(&save_ptr, node)) {
+                     ALOGE("%s parse error", file_data.filename);
+                     return -1;
+                 }

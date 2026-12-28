@@ -40,6 +40,20 @@ on post-fs-data
     # it is memory and not a drive: use it early, and read single pages
     write /proc/sys/vm/swappiness 100
     write /proc/sys/vm/page-cluster 0
+    # always keep a little free, so programs don't have to wait for memory (same value as Google's Chromecast)
+    write /proc/sys/vm/min_free_kbytes 12288
+
+# Work in the background gets a twentieth of what the app on the screen gets (the ratio of Google's Chromecast), and everything
+# nobody else needs. task_profiles.json sorts the programs into these groups. LG's driver threads and our picture, video and HDMI
+# services are in no group and have 1024 each: 4096 for four cores keeps them level with the app on the screen
+on property:sys.boot_completed=1
+    write /dev/cpuctl/top-app/cpu.shares 4096
+    write /dev/cpuctl/foreground/cpu.shares 4096
+    write /dev/cpuctl/foreground_window/cpu.shares 4096
+    write /dev/cpuctl/system/cpu.shares 4096
+    write /dev/cpuctl/background/cpu.shares 205
+    write /dev/cpuctl/system-background/cpu.shares 205
+    write /dev/cpuctl/dex2oat/cpu.shares 102
 
 on boot
     # LG's governor switches two of the four processor cores off and on all the time, good for webOS but not for Android.
