@@ -86,6 +86,10 @@ on property:sys.boot_completed=1 && property:ro.debuggable=1
 on boot && property:ro.debuggable=1
     start adbd
 
+# Android's USB part stops adbd about a second after the start, because there is no USB device port to switch to
+on property:init.svc.adbd=stopped && property:sys.boot_completed=1 && property:ro.debuggable=1
+    start adbd
+
 # The speaker amplifiers. audio_hw.c says when the sound chip is ready. Off until somebody has listened to them:
 #   setprop persist.vendor.o20n.speakers 1       and 0 for quiet again
 on property:vendor.o20n.sound=ready && property:persist.vendor.o20n.speakers=1
