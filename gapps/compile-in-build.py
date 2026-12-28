@@ -15,6 +15,7 @@ LIBS = {
     'AtvRemoteService': ['com.android.media.tv.remoteprovider'] + WIN, 'Backdrop': HTTP,
     'GoogleOneTimeInitializer': [], 'GoogleExtShared': [],
 }
+ONLY32 = ['Katniss', 'SetupWraithPrebuilt']      # their libraries are 32 bit, so Android runs them so and ignores code for 64 bit
 PROFILES = ['PrebuiltGmsCorePano', 'Tubesky', 'Katniss', 'SetupWraithPrebuilt']
 left = set(LIBS)
 for bp in glob.glob(V + '/*/Android.bp'):
@@ -23,9 +24,10 @@ for bp in glob.glob(V + '/*/Android.bp'):
         m = re.search(r'\n\tname: "([^"]+)"', block)
         if m and m[1] in LIBS and 'android_app_import' in block:
             block = block.replace('\tdex_preopt: {\n\t\tenabled: false,\n\t},\n', '')
-            block = re.sub(r'\tenforce_uses_libs: false,\n|\toptional_uses_libs: \[.*?\],\n', '', block, flags=re.S)
+            block = re.sub(r'\tenforce_uses_libs: false,\n|\tcompile_multilib: "32",\n|\toptional_uses_libs: \[.*?\],\n', '', block, flags=re.S)
             new = '\tenforce_uses_libs: false,\n'
             if LIBS[m[1]]: new += '\toptional_uses_libs: [\n' + ''.join('\t\t"%s",\n' % l for l in LIBS[m[1]]) + '\t],\n'
+            if m[1] in ONLY32: new += '\tcompile_multilib: "32",\n'
             i = block.rindex('}\n'); block = block[:i] + new + block[i:]; left.discard(m[1])
         out.append(block)
     open(bp, 'w').write(''.join(out))
