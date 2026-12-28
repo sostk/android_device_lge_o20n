@@ -25,7 +25,6 @@ public class SearchActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setGravity(Gravity.CENTER_VERTICAL);
@@ -58,6 +57,8 @@ public class SearchActivity extends Activity {
 
     private void search() {
         mStop = false;
+        // only while it searches: this page stands still
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         mBar.setProgress(0);
         mBar.setVisibility(View.VISIBLE);
         mFound.setText(R.string.none_yet);
@@ -104,6 +105,7 @@ public class SearchActivity extends Activity {
 
     private void done(boolean tuner, boolean stopped, int n) {
         if (isDestroyed()) return;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         mButton.setEnabled(true);
         if (tuner && !stopped && n > 0) {
             setResult(RESULT_OK);

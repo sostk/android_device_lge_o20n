@@ -51,19 +51,17 @@ public class AntennaService extends TvInputService {
 
         @Override
         public boolean onTune(Uri uri) {
-            List<Channel> found = Channel.all(mContext, uri);
-            if (found.isEmpty()) {
-                Log.e(Tuner.TAG, "no such channel: " + uri);
-                notifyVideoUnavailable(TvInputManager.VIDEO_UNAVAILABLE_REASON_UNKNOWN);
-                return false;
-            }
             synchronized (this) {
                 mShape = null;
                 mSubtitle = null;
             }
             wantSubtitle();
             notifyVideoUnavailable(TvInputManager.VIDEO_UNAVAILABLE_REASON_TUNING);
-            mPlayer.play(found.get(0));
+            mPlayer.play(() -> {
+                List<Channel> found = Channel.all(mContext, uri);
+                if (found.isEmpty()) Log.e(Tuner.TAG, "no such channel: " + uri);
+                return found.isEmpty() ? null : found.get(0);
+            });
             notifyContentAllowed();
             return true;
         }

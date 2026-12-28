@@ -29,6 +29,7 @@ public class InputActivity extends Activity {
     static final String EXTRA_LIST = "list";
     private static final String KEY_LAST = "last";
     private static final int ARC_PORT = 2;
+    private static final int LIST_MS = 20_000;
 
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final List<TextView> mStates = new ArrayList<>();
@@ -53,11 +54,14 @@ public class InputActivity extends Activity {
     /** What is on the screen, 0: nothing. */
     private int mPort;
     private boolean mFailed;
+    /** A list that stands still is bad for an OLED panel. */
+    private final Runnable mCloseList = () -> {
+        if (mList.getVisibility() == View.VISIBLE && hasPicture()) toggleList();
+    };
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         mManager = getSystemService(TvInputManager.class);
         HdmiControlManager hdmi = getSystemService(HdmiControlManager.class);
         mCec = hdmi == null ? null : hdmi.getTvClient();
@@ -127,6 +131,7 @@ public class InputActivity extends Activity {
     @Override
     protected void onStop() {
         mManager.unregisterCallback(mChanges);
+        mHandler.removeCallbacks(mCloseList);
         mPicture.reset();
         mSound.stop();
         super.onStop();
@@ -153,6 +158,23 @@ public class InputActivity extends Activity {
         boolean show = mList.getVisibility() != View.VISIBLE;
         mList.setVisibility(show ? View.VISIBLE : View.GONE);
         if (show) focus();
+        waitForList();
+    }
+
+    private void waitForList() {
+        mHandler.removeCallbacks(mCloseList);
+        mHandler.postDelayed(mCloseList, LIST_MS);
+    }
+
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        waitForList();
+    }
+
+    private boolean hasPicture() {
+        TvInputInfo now = mPort == 0 ? null : input(mPort);
+        return now != null && !mFailed && connected(now);
     }
 
     private void focus() {
@@ -242,6 +264,9 @@ public class InputActivity extends Activity {
         String message = now == null ? "" : mFailed ? getString(R.string.failed, mPort)
                 : connected(now) ? "" : getString(R.string.unplugged, mPort);
         mMessage.setText(message);
+        // without a picture there is only text, which stands still: then the screen may go off
+        if (hasPicture()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     /** While the list is closed, the remote controls the device. */

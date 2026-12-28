@@ -49,6 +49,7 @@ final class Guide extends Thread {
         Map<String, Channel> channels = new HashMap<>();
         for (Channel c : Channel.all(mContext)) channels.put(c.network + "/" + c.transport + "/" + c.service, c);
         while (!mStop) {
+            long began = android.os.SystemClock.elapsedRealtime();
             // tables 40 to 7f of this PID: all are EIT (4e to 6f)
             mTuner.sections(Si.PID_EIT, 0x40, 0xc0, WRITE_MS, () -> mStop, s -> {
                 if (s.table < Si.TABLE_EIT_NOW || s.table > 0x6f || s.length < 18) return true;
@@ -63,6 +64,8 @@ final class Guide extends Thread {
                 write(c);
                 mNew.remove(c);
             }
+            // no filter left, or the tuner is gone: it came back at once
+            if (!mStop && android.os.SystemClock.elapsedRealtime() - began < WRITE_MS / 2) android.os.SystemClock.sleep(500);
         }
     }
 

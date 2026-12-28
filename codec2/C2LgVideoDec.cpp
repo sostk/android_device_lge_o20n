@@ -673,7 +673,6 @@ bool C2LgVideoDec::takeDolby(uint64_t index) {
         mBlock = std::move(i->second);
         mBlocks.erase(i);
     }
-    while (mBlocks.size() > 2 * kLost) mBlocks.erase(mBlocks.begin());    // of lost pictures
     return !mBlock.empty();
 }
 
@@ -808,23 +807,23 @@ void C2LgVideoDec::process(const std::unique_ptr<C2Work>& work, const std::share
         size = 0;
     }
 
+    std::vector<uint8_t> video, block;
+    if (size && mCodec == o20n::Codec::DOLBY) {
+        o20n::splitDolby(data, size, &video, &block);
+        data = video.data();
+        size = video.size();    // 0: no picture in it, only numbers
+    }
     if (size) {
         {
             std::lock_guard<std::mutex> l(mLock);
             mWaiting.insert(index);
             if (eos) mEosIndex = index;
+            if (o20n::dolbyProfile(block)) mBlocks[index] = std::move(block);
+            // of lost pictures, and nobody takes them when the app draws the pictures itself
+            while (mBlocks.size() > 2 * kLost) mBlocks.erase(mBlocks.begin());
         }
         bool ok;
-        std::vector<uint8_t> both, video, block;
-        if (mCodec == o20n::Codec::DOLBY) {
-            o20n::splitDolby(data, size, &video, &block);
-            if (o20n::dolbyProfile(block)) {
-                std::lock_guard<std::mutex> l(mLock);
-                mBlocks[index] = std::move(block);
-            }
-            data = video.data();
-            size = video.size();
-        }
+        std::vector<uint8_t> both;
         if (mSendConfig) both = mConfig;
         if (mCodec == o20n::Codec::AV1 && ((data[0] >> 3) & 15) != 2) both.assign(std::begin(kAv1Start), std::end(kAv1Start));
         if (!both.empty()) {

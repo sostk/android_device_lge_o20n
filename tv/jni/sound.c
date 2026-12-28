@@ -100,7 +100,7 @@ static int stereo(const AVFrame *f, int16_t *out, int max) {
 }
 
 int sound_decode(struct sound *s, const uint8_t *data, int size, int64_t pts, int16_t *out, int max, int *rate, int64_t *start) {
-    if (!s->parser) return 0;
+    if (!s || !s->parser) return 0;
     int n = 0;
     int64_t time = pts < 0 ? AV_NOPTS_VALUE : pts;
     *start = -1;

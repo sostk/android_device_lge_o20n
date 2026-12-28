@@ -64,10 +64,19 @@ final class Player {
         mHandler = new Handler(mThread.getLooper());
     }
 
-    void play(Channel channel) {
+    /** find looks for the channel, null: it isn't there. That can take long, and Android ends an app that needs 2 s to answer. */
+    void play(java.util.function.Supplier<Channel> find) {
         int wish = ++mWish;
         mHandler.post(() -> {
-            if (wish == mWish) start(channel, wish);
+            if (wish != mWish) return;
+            Channel channel = find.get();
+            if (wish != mWish) return;
+            if (channel != null) {
+                start(channel, wish);
+            } else {
+                stop();
+                mEvents.trouble(Trouble.NO_CHANNEL);
+            }
         });
     }
 

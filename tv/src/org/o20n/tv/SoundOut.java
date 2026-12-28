@@ -146,7 +146,7 @@ final class SoundOut extends Thread {
     }
 
     private void write(short[] pcm, int from, int frames) {
-        while (frames > 0 && !mStop) {
+        while (frames > 0 && !mStop && mTrack != null) {
             int part = Math.min(frames, mRate / 20);
             int n = mTrack.write(pcm, 2 * from, 2 * part, AudioTrack.WRITE_BLOCKING);
             if (mTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) mTrack.play();

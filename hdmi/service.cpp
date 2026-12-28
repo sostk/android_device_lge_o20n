@@ -207,6 +207,8 @@ class Input : public input::BnTvInput {
     explicit Input(Tv& tv) : mTv(tv) {}
 
     ScopedAStatus setCallback(const std::shared_ptr<input::ITvInputCallback>& callback) override {
+        /* Android starts from the beginning, maybe after a crash: whatever was open belongs to nobody any more */
+        for (auto& o : mOpen) o = false;
         if (!callback) {
             mTv.onCable(nullptr);
             return ScopedAStatus::ok();
