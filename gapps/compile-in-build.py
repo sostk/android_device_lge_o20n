@@ -3,7 +3,8 @@
 
 The big ones are compiled by their own speed profile (only the code used at the start and often), all of it would be 100 MB for the
 Play Store alone. The small ones in device.mk are compiled whole, the others only checked.
-The libraries are the ones Android really gives each app on this TV, in this order. With any other list it throws the code away."""
+The libraries are the ones Android really gives each app on this TV, in this order. With any other list it throws the code away.
+AndroidMediaShell (Google Cast) is left out: one of its classes fails Android's code check and that stops the build."""
 import glob, os, re, subprocess, sys
 
 V = sys.argv[1]; HERE = os.path.dirname(os.path.abspath(__file__))
@@ -11,7 +12,7 @@ HTTP, WIN = ['org.apache.http.legacy'], ['androidx.window.extensions', 'androidx
 LIBS = {
     'PrebuiltGmsCorePano': HTTP + ['com.android.location.provider'] + WIN, 'Tubesky': HTTP + WIN, 'Katniss': HTTP + WIN,
     'SetupWraithPrebuilt': HTTP + WIN, 'TVLauncher': WIN, 'TVRecommendations': WIN, 'GoogleTTS': WIN, 'GoogleServicesFramework': HTTP,
-    'AtvRemoteService': ['com.android.media.tv.remoteprovider'] + WIN, 'Backdrop': HTTP, 'AndroidMediaShell': [],
+    'AtvRemoteService': ['com.android.media.tv.remoteprovider'] + WIN, 'Backdrop': HTTP,
     'GoogleOneTimeInitializer': [], 'GoogleExtShared': [],
 }
 PROFILES = ['PrebuiltGmsCorePano', 'Tubesky', 'Katniss', 'SetupWraithPrebuilt']
