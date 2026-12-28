@@ -1,0 +1,17 @@
+diff --git a/src/libANGLE/renderer/vulkan/vk_renderer.cpp b/src/libANGLE/renderer/vulkan/vk_renderer.cpp
+index cec8478..d7e24ab 100644
+--- a/src/libANGLE/renderer/vulkan/vk_renderer.cpp
++++ b/src/libANGLE/renderer/vulkan/vk_renderer.cpp
+@@ -4401,8 +4401,11 @@ gl::Version Renderer::getMaxSupportedESVersion() const
+     // If the Vulkan transform feedback extension is not present, we use an emulation path that
+     // requires the vertexPipelineStoresAndAtomics feature. Without the extension or this feature,
+     // we can't currently support transform feedback.
++    // o20n: the LG C1's Mali-G51 has everything else that ES 3 asks for, and apps such as YouTube
++    // crash with ES 2.0. Transform feedback records nothing there.
+     if (!vk::CanSupportTransformFeedbackExtension(mTransformFeedbackFeatures) &&
+-        !vk::CanSupportTransformFeedbackEmulation(mPhysicalDeviceFeatures))
++        !vk::CanSupportTransformFeedbackEmulation(mPhysicalDeviceFeatures) &&
++        !IsARM(mPhysicalDeviceProperties.vendorID))
+     {
+         maxVersion = LimitVersionTo(maxVersion, {2, 0});
+     }

@@ -2,6 +2,7 @@
 
 Changes to Android itself are in `patches/`, the name starts with the folder they belong to:
 
+    cd external/angle && git apply ../../device/lge/o20n/patches/external_angle-es3-without-transform-feedback.patch
     cd frameworks/av && git apply ../../device/lge/o20n/patches/frameworks_av-no-10bit-av1.patch
     cd frameworks/base && git apply ../../device/lge/o20n/patches/frameworks_base-no-dropbox-loop.patch
     cd frameworks/base && git apply ../../device/lge/o20n/patches/frameworks_base-bootanimation-in-time.patch

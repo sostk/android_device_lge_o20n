@@ -109,7 +109,8 @@ static int gralloc_alloc(alloc_device_t*, int width, int height, int format, int
     int64_t stride, size;
     if (isYuv(format)) {
         // Y, then Cr, then Cb. The colour rows are half as long, aligned to 16 as YV12 asks for
-        stride = alignUp<int64_t>(width, kStrideAlign);
+        // The Mali reads every plane as a picture of its own, its rows have to start at 64 bytes: so 128 for Y
+        stride = alignUp<int64_t>(width, 2 * kStrideAlign);
         const int64_t rows = alignUp<int64_t>(height, 2);
         size = stride * rows + alignUp<int64_t>(stride / 2, 16) * rows;
     } else {
