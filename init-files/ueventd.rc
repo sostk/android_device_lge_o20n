@@ -2,6 +2,7 @@
 /dev/mali0            0666  system  graphics
 /dev/ion              0666  system  system
 /dev/fb0              0660  system  graphics
+/dev/o20n_panel       0660  system  graphics
 # HDMI: CEC, ports, eARC
 /dev/cec0             0660  system  system
 /dev/video12          0660  system  system

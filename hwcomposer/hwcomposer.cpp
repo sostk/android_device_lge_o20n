@@ -26,6 +26,7 @@
 #include "../hdmi/input_handle.h"
 #include "BurnInProtection.h"
 #include "HdmiInput.h"
+#include "PanelClock.h"
 #include "PictureTables.h"
 #include "Standby.h"
 #include "VideoPlane.h"
@@ -212,6 +213,9 @@ private:
         }
         if (!video) c.mPlane.hide();
         if (input) video = c.mInput.show(a->input, a->frame);
+        // the kernel sets the panel's rate for an input by itself
+        if (c.mWasInput && !input) c.mClock.again();
+        c.mWasInput = input;
         auto seeThrough = reinterpret_cast<fb_set_see_through_t>(c.mFb->reserved_proc[0]);
         auto clear = reinterpret_cast<fb_clear_t>(c.mFb->reserved_proc[1]);
         seeThrough(c.mFb, video);
@@ -275,8 +279,59 @@ private:
         return e;
     }
 
+    // the same picture at 60 (0) and 50 Hz (1), for Android's choice
+    static int32_t getConfigs(hwc2_device_t* d, hwc2_display_t display, uint32_t* count, hwc2_config_t* configs) {
+        Composer& c = of(d);
+        if (display != c.getDisplayId()) return HWC2_ERROR_BAD_DISPLAY;
+        const uint32_t all = c.mClock.modes(), room = configs ? std::min(*count, all) : all;
+        if (configs) for (uint32_t i = 0; i < room; i++) configs[i] = i;
+        *count = room;
+        return HWC2_ERROR_NONE;
+    }
+    static int32_t getAttribute(hwc2_device_t* d, hwc2_display_t display, hwc2_config_t config, int32_t what, int32_t* value) {
+        Composer& c = of(d);
+        if (config >= (uint32_t)c.mClock.modes()) return HWC2_ERROR_BAD_CONFIG;
+        const int32_t r = c.base<HWC2_PFN_GET_DISPLAY_ATTRIBUTE>(HWC2_FUNCTION_GET_DISPLAY_ATTRIBUTE)(d, display, c.getConfigId(), what, value);
+        if (r == HWC2_ERROR_NONE && what == HWC2_ATTRIBUTE_VSYNC_PERIOD) *value = PanelClock::period(config);
+        return r;
+    }
+    static int32_t getConfig(hwc2_device_t* d, hwc2_display_t display, hwc2_config_t* config) {
+        Composer& c = of(d);
+        if (display != c.getDisplayId()) return HWC2_ERROR_BAD_DISPLAY;
+        *config = c.mClock.mode();
+        return HWC2_ERROR_NONE;
+    }
+    static int32_t setConfig(hwc2_device_t* d, hwc2_display_t display, hwc2_config_t config) {
+        Composer& c = of(d);
+        if (display != c.getDisplayId()) return HWC2_ERROR_BAD_DISPLAY;
+        return config < (uint32_t)c.mClock.modes() && c.mClock.setMode(config) ? HWC2_ERROR_NONE : HWC2_ERROR_BAD_CONFIG;
+    }
+    static int32_t registerCallback(hwc2_device_t* d, int32_t what, hwc2_callback_data_t data, hwc2_function_pointer_t f) {
+        Composer& c = of(d);
+        if (what == HWC2_CALLBACK_VSYNC) {
+            c.mClock.setCallback(reinterpret_cast<HWC2_PFN_VSYNC>(f), data);
+            return HWC2_ERROR_NONE;
+        }
+        return c.base<HWC2_PFN_REGISTER_CALLBACK>(HWC2_FUNCTION_REGISTER_CALLBACK)(d, what, data, f);
+    }
+    static int32_t setVsync(hwc2_device_t* d, hwc2_display_t display, int32_t on) {
+        Composer& c = of(d);
+        if (display != c.getDisplayId()) return HWC2_ERROR_BAD_DISPLAY;
+        if (on != HWC2_VSYNC_ENABLE && on != HWC2_VSYNC_DISABLE) return HWC2_ERROR_BAD_PARAMETER;
+        c.mClock.enable(on == HWC2_VSYNC_ENABLE);
+        return HWC2_ERROR_NONE;
+    }
+
     static hwc2_function_pointer_t function(hwc2_device_t* d, int32_t what) {
         auto fp = [](auto f) { return reinterpret_cast<hwc2_function_pointer_t>(f); };
+        if (of(d).mClock.works()) switch (what) {
+            case HWC2_FUNCTION_GET_DISPLAY_CONFIGS: return fp(getConfigs);
+            case HWC2_FUNCTION_GET_DISPLAY_ATTRIBUTE: return fp(getAttribute);
+            case HWC2_FUNCTION_GET_ACTIVE_CONFIG: return fp(getConfig);
+            case HWC2_FUNCTION_SET_ACTIVE_CONFIG: return fp(setConfig);
+            case HWC2_FUNCTION_REGISTER_CALLBACK: return fp(registerCallback);
+            case HWC2_FUNCTION_SET_VSYNC_ENABLED: return fp(setVsync);
+        }
         switch (what) {
             case HWC2_FUNCTION_DESTROY_LAYER: return fp(destroyLayer);
             case HWC2_FUNCTION_SET_LAYER_BUFFER: return fp(setBuffer);
@@ -303,6 +358,7 @@ private:
     VideoPlane mPlane;
     HdmiInput mInput;
     Standby mStandby;
+    PanelClock mClock;
     const bool mDirect;
     const bool mHdr;            // films in HDR go to the panel as HDR
     const bool mDolby;
@@ -311,7 +367,7 @@ private:
     std::map<hwc2_layer_t, Layer> mLayers;
     hwc2_layer_t mVideo = 0;    // on the video plane, 0: none
     int mDrawn = 0;             // layers that the GPU draws
-    bool mDrawnNew = false, mCleared = false, mWasVideo = false;
+    bool mDrawnNew = false, mCleared = false, mWasVideo = false, mWasInput = false;
 };
 
 }  // namespace

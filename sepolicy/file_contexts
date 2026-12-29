@@ -2,6 +2,7 @@
 /dev/block/by-name/c1_(system|vendor)         u:object_r:system_block_device:s0
 /dev/block/zram0                              u:object_r:swap_block_device:s0
 /dev/fb0                                      u:object_r:graphics_device:s0
+/dev/o20n_panel                               u:object_r:graphics_device:s0
 /dev/i2c-0                                    u:object_r:o20n_i2c_device:s0
 /dev/cec0                                     u:object_r:o20n_hdmi_device:s0
 /dev/video1[23]                               u:object_r:o20n_hdmi_device:s0

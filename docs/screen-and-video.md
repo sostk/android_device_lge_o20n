@@ -13,6 +13,17 @@ The GPU (or the processor) draws the whole picture, then `gralloc/framebuffer.cp
 | `blocks` | copied by the processor into Arm's block format, slower. The normal way with `androidboot.hardware.vulkan=pastel` |
 | `raw` | copied by the processor as plain rows |
 
+### 50 Hz
+
+Videos with 25 or 50 pictures a second jerk on a 60 Hz screen, because every fifth picture stays longer. With `androidboot.o20n.panel_clock=1`
+Android can choose between 60 and 50 Hz, and it chooses 50 when an app says that its video has such a rate (`Surface.setFrameRate`). The kernel needs `/dev/o20n_panel`:
+
+- it passes 50 on to LG's driver with the same function that LG uses for a 50 Hz HDMI input. The panel then runs at 100 instead of 120
+- it tells when the panel starts a new picture. Android's timing follows that, not a timer
+
+If the panel doesn't do what it was told, a timer takes over and `logcat -s panelclock.o20n` says so. Not tried on the TV yet, so it is off.
+Android's setting `min_refresh_rate` must not be 60, else it never chooses 50.
+
 ## Video
 
 `codec2/` uses the TV's own decoder. "Right" means every picture has the right checksum.
