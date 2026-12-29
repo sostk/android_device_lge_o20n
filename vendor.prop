@@ -6,6 +6,8 @@ ro.hardware.egl=angle
 ro.hardware.gralloc=o20n
 ro.opengles.version=196609
 ro.sf.lcd_density=320
+# else Android guesses a rate for a video and draws the whole screen only 30 times per second, 50 Hz videos stutter then
+ro.surface_flinger.enable_frame_rate_override=false
 ro.surface_flinger.running_without_sync_framework=true
 ro.surface_flinger.supports_background_blur=0
 
