@@ -7,6 +7,7 @@ Changes to Android itself are in `patches/`, the name starts with the folder the
     cd frameworks/base && git apply ../../device/lge/o20n/patches/frameworks_base-no-dropbox-loop.patch
     cd frameworks/base && git apply ../../device/lge/o20n/patches/frameworks_base-bootanimation-in-time.patch
     cd frameworks/base && git apply ../../device/lge/o20n/patches/frameworks_base-first-click-counts.patch
+    cd frameworks/base && git apply ../../device/lge/o20n/patches/frameworks_base-tv-input-no-freeze.patch
     cd frameworks/native && git apply ../../device/lge/o20n/patches/frameworks_native-pointer-follows-hand.patch
     cd packages/apps/TvSettings && git apply ../../../device/lge/o20n/patches/packages_apps_TvSettings-magic-remote.patch
     cd packages/apps/TvSettings && git apply ../../../device/lge/o20n/patches/packages_apps_TvSettings-picture-sound.patch
@@ -22,3 +23,5 @@ Changes to Android itself are in `patches/`, the name starts with the folder the
 `pair-magic-remote` shows the Magic Remote on the "Add accessory" page: it doesn't say what kind of device it is, only its name does.
 
 The three `code-list` patches point the build to `profiles/`, see [memory](memory.md).
+
+`frameworks_base-tv-input-no-freeze`: when a cable changed while its input was on the screen, Android waited for its own lock and the watchdog restarted it.

@@ -1,0 +1,46 @@
+diff --git a/services/core/jni/tvinput/JTvInputHal.cpp b/services/core/jni/tvinput/JTvInputHal.cpp
+index 505421e81..e8c4e7f5c 100644
+--- a/services/core/jni/tvinput/JTvInputHal.cpp
++++ b/services/core/jni/tvinput/JTvInputHal.cpp
+@@ -119,6 +119,10 @@ int JTvInputHal::addOrUpdateStream(int deviceId, int streamId, const sp<Surface>
+ 
+ int JTvInputHal::removeStream(int deviceId, int streamId) {
+     Mutex::Autolock autoLock(&mStreamLock);
++    return removeStreamLocked(deviceId, streamId);
++}
++
++int JTvInputHal::removeStreamLocked(int deviceId, int streamId) {
+     KeyedVector<int, Connection>& connections = mConnections.editValueFor(deviceId);
+     if (connections.indexOfKey(streamId) < 0) {
+         return BAD_VALUE;
+@@ -277,7 +281,7 @@ void JTvInputHal::onDeviceUnavailable(int deviceId) {
+         Mutex::Autolock autoLock(&mStreamLock);
+         KeyedVector<int, Connection>& connections = mConnections.editValueFor(deviceId);
+         for (size_t i = 0; i < connections.size(); ++i) {
+-            removeStream(deviceId, connections.keyAt(i));
++            removeStreamLocked(deviceId, connections.keyAt(i));
+         }
+         connections.clear();
+         mConnections.removeItem(deviceId);
+@@ -291,7 +295,7 @@ void JTvInputHal::onStreamConfigurationsChanged(int deviceId, int cableConnectio
+         Mutex::Autolock autoLock(&mStreamLock);
+         KeyedVector<int, Connection>& connections = mConnections.editValueFor(deviceId);
+         for (size_t i = 0; i < connections.size(); ++i) {
+-            removeStream(deviceId, connections.keyAt(i));
++            removeStreamLocked(deviceId, connections.keyAt(i));
+         }
+         connections.clear();
+     }
+diff --git a/services/core/jni/tvinput/JTvInputHal.h b/services/core/jni/tvinput/JTvInputHal.h
+index 2ef94ac4a..6b55eedf0 100644
+--- a/services/core/jni/tvinput/JTvInputHal.h
++++ b/services/core/jni/tvinput/JTvInputHal.h
+@@ -237,6 +237,8 @@ private:
+     void onTvMessage(int deviceId, int streamId, AidlTvMessageEventType type,
+                      AidlTvMessage& message, signed char data[], int dataLength);
+ 
++    // The caller has mStreamLock.
++    int removeStreamLocked(int deviceId, int streamId);
+     Mutex mStreamLock;
+     jweak mThiz;
+     sp<Looper> mLooper;
