@@ -1,0 +1,17 @@
+diff --git a/Settings/src/com/android/tv/settings/about/AboutFragment.java b/Settings/src/com/android/tv/settings/about/AboutFragment.java
+index 2ee9eb8..713889a 100644
+--- a/Settings/src/com/android/tv/settings/about/AboutFragment.java
++++ b/Settings/src/com/android/tv/settings/about/AboutFragment.java
+@@ -178,7 +178,11 @@ public class AboutFragment extends SettingsPreferenceFragment {
+         }
+ 
+         findPreference(KEY_BASEBAND_VERSION).setSummary(basebandVersion);
+-        findPreference(KEY_DEVICE_MODEL).setSummary(Build.MODEL + DeviceInfoUtils.getMsvSuffix());
++        // the start script takes LG's full name from webOS, the first number in it is the size: OLED65C1PTB
++        final String lgModel = SystemProperties.get("ro.boot.o20n.model");
++        final java.util.regex.Matcher size = java.util.regex.Pattern.compile("^[A-Z]+(\\d{2})").matcher(lgModel);
++        findPreference(KEY_DEVICE_MODEL).setSummary(lgModel.isEmpty() ? Build.MODEL + DeviceInfoUtils.getMsvSuffix()
++                : size.find() ? Build.BRAND + " " + lgModel + " (" + size.group(1) + "\u2033)" : Build.BRAND + " " + lgModel);
+         findPreference(KEY_EQUIPMENT_ID)
+                 .setSummary(getSystemPropertySummary(PROPERTY_EQUIPMENT_ID));
+         findPreference(KEY_LINEAGE_VERSION)

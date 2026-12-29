@@ -12,7 +12,9 @@ SYS=${SYS:-/sys}
 kept() { for w in $(cat "${CMDLINE:-/proc/cmdline}"); do case "$w" in hma=*|hma.*|lg1k.*|use_vmap=*|chip=*|ace=*|rev=*|modelopt=*|hwopt=*|ToolOpt=*|ethaddr=*|cma_on|cma_on=*|cma_dev=*|mem=*|memmap=*|coherent_pool=*|lpj=*|console=*|earlycon=*) printf '%s ' "$w";; esac; done; }
 # c1boot: answer the control chip at once and show the kernel messages on the screen for the first 2 minutes
 # nouserinit: LG starts USB only when webOS asks for it. panic=15: back to webOS after a crash
-line() { echo "$(kept)noresume c1boot nouserinit panic=15 loglevel=7 androidboot.hardware=o20n androidboot.boot_devices=any androidboot.selinux=permissive lg1k.de_keep=1 ${EXTRA:-}"; }
+# the TV's full name for Android's "About" page, e.g. OLED65C1PTB
+model() { for w in $(cat "${CMDLINE:-/proc/cmdline}"); do case "$w" in modelName=*[!A-Za-z0-9=-]*) ;; modelName=?*) printf 'androidboot.o20n.model=%s ' "${w#*=}";; esac; done; }
+line() { echo "$(kept)$(model)noresume c1boot nouserinit panic=15 loglevel=7 androidboot.hardware=o20n androidboot.boot_devices=any androidboot.selinux=permissive lg1k.de_keep=1 ${EXTRA:-}"; }
 DEV=$(df "$HERE" | tail -1 | awk '{print $1}'); DISK=$(echo "${DEV##*/}" | sed 's/[0-9]*$//')
 # webOS's own kernel leaves the name out of uevent, but webOS makes links with the names
 LINKS=${LINKS:-/dev/disk/by-partlabel}
