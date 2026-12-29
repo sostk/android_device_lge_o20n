@@ -22,3 +22,10 @@ No picture seen on the TV yet: the kernel leaves its HDMI driver out until then,
 
 `hdmi/` is Android's HDMI service: CEC, the ports and ARC/eARC on HDMI 2. Stereo PCM only for now, and not tried with a real
 soundbar yet. The kernel keeps the ports off until this service has written their EDID.
+
+## The row on the home screen
+
+`inputs/HomeRow.java` puts a row with a card for each input on Google's home app, with the name of what is plugged in: from CEC, else
+from the picture signal (`vendor.o20n.hdmi_name.<port>`, written by `hdmi/`). Android doesn't keep that app running, so `tuning/`, which
+always runs, tells it about changes. The app is privileged because only then may it show its row; hidden by the user it stays hidden.
+`overlay/packages/apps/LineageCustomizer` turns on the inputs button at the top right.

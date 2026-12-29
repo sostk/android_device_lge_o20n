@@ -21,14 +21,13 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 /** The picture of an HDMI input, and over it the list to choose one. */
 public class InputActivity extends Activity {
     static final String EXTRA_LIST = "list";
+    static final String EXTRA_PORT = "port";
     private static final String KEY_LAST = "last";
-    private static final int ARC_PORT = 2;
     private static final int LIST_MS = 20_000;
 
     private final Handler mHandler = new Handler(Looper.getMainLooper());
@@ -103,6 +102,7 @@ public class InputActivity extends Activity {
         setContentView(page);
         makeList();
         if (state != null) mPort = state.getInt(KEY_LAST);
+        else openFrom(getIntent());
     }
 
     @Override
@@ -114,10 +114,20 @@ public class InputActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (openFrom(intent)) return;
         // INPUT again: down the list, like on webOS
         if (!intent.getBooleanExtra(EXTRA_LIST, false)) return;
         if (mList.getVisibility() != View.VISIBLE) toggleList();
         else next();
+    }
+
+    /** A card on the home screen: that input, without the list. */
+    private boolean openFrom(Intent intent) {
+        int port = intent.getIntExtra(EXTRA_PORT, 0);
+        if (input(port) == null) return false;
+        open(port);
+        if (mList.getVisibility() == View.VISIBLE) toggleList();
+        return true;
     }
 
     @Override
@@ -174,12 +184,12 @@ public class InputActivity extends Activity {
 
     private boolean hasPicture() {
         TvInputInfo now = mPort == 0 ? null : input(mPort);
-        return now != null && !mFailed && connected(now);
+        return now != null && !mFailed && HomeRow.connected(this, now);
     }
 
     private void focus() {
         for (int i = 0; i < mInputs.size(); i++) {
-            if (port(mInputs.get(i)) == Math.max(1, mPort)) mList.getChildAt(i + 1).requestFocus();
+            if (HomeRow.port(mInputs.get(i)) == Math.max(1, mPort)) mList.getChildAt(i + 1).requestFocus();
         }
     }
 
@@ -190,22 +200,12 @@ public class InputActivity extends Activity {
     }
 
     private TvInputInfo input(int port) {
-        for (TvInputInfo i : mInputs) if (port(i) == port) return i;
+        for (TvInputInfo i : mInputs) if (HomeRow.port(i) == port) return i;
         return null;
     }
 
-    /** The label has it, and there is no other way to ask for it without Android's hidden calls. */
-    private static int port(TvInputInfo i) {
-        String id = i.getId();
-        return Integer.parseInt(id.substring(id.lastIndexOf("/HW") + 3));
-    }
-
     private void makeList() {
-        List<TvInputInfo> inputs = new ArrayList<>();
-        for (TvInputInfo i : mManager.getTvInputList()) {
-            if (getPackageName().equals(i.getServiceInfo().packageName) && i.getId().contains("/HW")) inputs.add(i);
-        }
-        inputs.sort(Comparator.comparingInt(InputActivity::port));
+        List<TvInputInfo> inputs = HomeRow.inputs(this);
         if (inputs.size() == mInputs.size() && mList.getChildCount() > 0) {
             showStates();
             return;
@@ -217,7 +217,7 @@ public class InputActivity extends Activity {
         title.setPadding(dp(20), 0, 0, dp(14));
         mList.addView(title);
         for (TvInputInfo i : inputs) {
-            int port = port(i);
+            int port = HomeRow.port(i);
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(20), dp(9), dp(20), dp(9));
@@ -240,29 +240,11 @@ public class InputActivity extends Activity {
         focus();
     }
 
-    /** Android calls a port without a signal "connected, asleep", because other TVs can't tell. This one can. */
-    private boolean connected(TvInputInfo i) {
-        return mManager.getInputState(i.getId()) == TvInputManager.INPUT_STATE_CONNECTED;
-    }
-
     private void showStates() {
-        List<HdmiDeviceInfo> devices = mCec == null ? List.of() : mCec.getDeviceList();
-        for (int n = 0; n < mInputs.size(); n++) {
-            TvInputInfo i = mInputs.get(n);
-            int port = port(i);
-            String what = getString(!connected(i) ? R.string.not_connected : R.string.connected);
-            if (!connected(i) && port == ARC_PORT) what = getString(R.string.soundbar);
-            if (connected(i) && devices != null) {
-                for (HdmiDeviceInfo d : devices) {
-                    // the one right behind the port: 1.0.0.0
-                    if (d.getPhysicalAddress() == port << 12 && !d.getDisplayName().isEmpty()) what = d.getDisplayName();
-                }
-            }
-            mStates.get(n).setText(what);
-        }
+        for (int n = 0; n < mInputs.size(); n++) mStates.get(n).setText(HomeRow.state(this, mInputs.get(n)));
         TvInputInfo now = mPort == 0 ? null : input(mPort);
         String message = now == null ? "" : mFailed ? getString(R.string.failed, mPort)
-                : connected(now) ? "" : getString(R.string.unplugged, mPort);
+                : HomeRow.connected(this, now) ? "" : getString(R.string.unplugged, mPort);
         mMessage.setText(message);
         // without a picture there is only text, which stands still: then the screen may go off
         if (hasPicture()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

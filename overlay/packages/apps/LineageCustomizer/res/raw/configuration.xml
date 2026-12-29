@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Google's home app asks the maker of a TV. LineageOS' own file, and here also the row and the button for the HDMI inputs -->
+<configuration>
+
+    <partner-favorite-apps-out-of-box-order>
+        <app name="Youtube" package_name="com.google.android.youtube.tv"/>
+        <app name="SmartTube" package_name="com.teamsmart.videomanager.tv"/>
+        <app name="STN Beta" package_name="com.liskovsoft.smarttubetv.beta"/>
+        <app name="Google Movies" package_name="com.google.android.videos"/>
+    </partner-favorite-apps-out-of-box-order>
+
+    <partner-all-apps-out-of-box-order>
+        <app name="Youtube" package_name="com.google.android.youtube.tv"/>
+        <app name="SmartTube" package_name="com.teamsmart.videomanager.tv"/>
+        <app name="STN Beta" package_name="com.liskovsoft.smarttubetv.beta"/>
+        <app name="Google Movies" package_name="com.google.android.videos"/>
+        <app name="YouTube Music" package_name="com.google.android.youtube.tvmusic"/>
+        <app name="Google PlayStore" package_name="com.android.vending"/>
+    </partner-all-apps-out-of-box-order>
+
+    <partner-games-out-of-box-order>
+    </partner-games-out-of-box-order>
+
+    <!-- inputs/: HomeRow.java. A named row is shown without asking -->
+    <partner-channels-out-of-box-order>
+        <package-name system_channel_key="inputs" can_move="true" can_hide="true">org.o20n.inputs</package-name>
+        <package-name>com.google.android.youtube.tv</package-name>
+        <package-name>com.teamsmart.videomanager.tv</package-name>
+        <package-name>com.liskovsoft.smarttubetv.beta</package-name>
+        <package-name>com.google.android.videos</package-name>
+        <package-name>com.google.android.youtube.tvmusic</package-name>
+    </partner-channels-out-of-box-order>
+
+    <partner-package-notification-whitelist>
+    </partner-package-notification-whitelist>
+
+    <partner-app-channel-quota>
+        <app package_name="com.google.android.youtube.tv" quota="8"/>
+        <app package_name="com.teamsmart.videomanager.tv" quota="8"/>
+        <app package_name="com.liskovsoft.smarttubetv.beta" quota="8"/>
+        <app package_name="com.google.android.videos" quota="8"/>
+        <app package_name="com.google.android.youtube.tvmusic" quota="8"/>
+    </partner-app-channel-quota>
+
+    <inputs-configuration show_inputs="true" inputs_panel_label_option="inputs" enable_input_state_icon="true"/>
+</configuration>

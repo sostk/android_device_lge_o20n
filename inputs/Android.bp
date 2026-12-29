@@ -6,7 +6,18 @@ android_app {
     sdk_version: "system_current",
     certificate: "platform",
     system_ext_specific: true,
+    // may put its row on the home screen (HomeRow)
+    privileged: true,
+    required: ["privapp-permissions-org.o20n.inputs"],
     dex_preopt: {
         enabled: true,
     },
+}
+
+prebuilt_etc {
+    name: "privapp-permissions-org.o20n.inputs",
+    src: "privapp-permissions.xml",
+    filename: "privapp-permissions-org.o20n.inputs.xml",
+    sub_dir: "permissions",
+    system_ext_specific: true,
 }
