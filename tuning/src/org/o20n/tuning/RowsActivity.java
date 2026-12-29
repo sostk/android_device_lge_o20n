@@ -30,13 +30,31 @@ abstract class RowsActivity extends Activity {
         return inFront;
     }
 
+    /** Another input or none: the pages show its settings. */
+    static void inputChanged() {
+        for (RowsActivity page : sOpen) if (page.mInFront) page.refresh();
+    }
+
     private boolean mInFront;
+    private int mTitle;
+    private TextView mTop;
+
+    /** Every HDMI input has its own settings on this page: its title says which one it is. */
+    boolean ofInput() {
+        return false;
+    }
+
+    private void refresh() {
+        String title = getString(mTitle);
+        mTop.setText(ofInput() && Input.port() != 0 ? getString(R.string.of_input, title, Input.port()) : title);
+        show();
+    }
 
     @Override
     protected void onResume() {
         super.onResume();
         mInFront = true;
-        show();    // another page could have changed something
+        refresh();    // another page could have changed something
     }
 
     @Override
@@ -61,9 +79,10 @@ abstract class RowsActivity extends Activity {
         mList = new LinearLayout(this);
         mList.setOrientation(LinearLayout.VERTICAL);
         mList.setPadding(dp(16), dp(28), dp(16), dp(20));
-        TextView top = text(title, 28, R.color.text);
-        top.setPadding(dp(20), 0, 0, dp(6));
-        mList.addView(top);
+        mTitle = title;
+        mTop = text(title, 28, R.color.text);
+        mTop.setPadding(dp(20), 0, 0, dp(6));
+        mList.addView(mTop);
         TextView below = text(hint, 14, R.color.dim);
         below.setPadding(dp(20), 0, 0, dp(14));
         mList.addView(below);

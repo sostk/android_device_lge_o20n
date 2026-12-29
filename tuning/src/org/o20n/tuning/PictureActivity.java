@@ -3,6 +3,7 @@ package org.o20n.tuning;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.EnumMap;
 
@@ -17,11 +18,20 @@ public class PictureActivity extends RowsActivity {
     }
 
     @Override
+    boolean ofInput() {
+        return true;
+    }
+
+    @Override
     void addRows() {
         mMode = row(R.string.picture_mode, this::stepMode, () -> stepMode(1));
         addRow(Picture.Value.LIGHT);
         for (Picture.Value v : Picture.Value.values()) if (v != Picture.Value.LIGHT) addRow(v);
         mShape = row(R.string.shape, null, () -> startActivity(new Intent(this, ShapeActivity.class)));
+        row(R.string.use_for_all, null, () -> {
+            Picture.useForAll(this);
+            Toast.makeText(this, R.string.used_for_all, Toast.LENGTH_SHORT).show();
+        });
         row(R.string.reset, null, () -> {
             Picture.reset(this);
             show();

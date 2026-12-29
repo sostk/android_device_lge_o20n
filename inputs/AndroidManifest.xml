@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.HDMI_CEC" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- each input has its own picture and sound mode (tuning/) -->
+    <uses-permission android:name="org.o20n.tuning.permission.INPUT" />
     <!-- the row on the home screen -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
     <uses-permission android:name="com.android.providers.tv.permission.ACCESS_ALL_EPG_DATA" />

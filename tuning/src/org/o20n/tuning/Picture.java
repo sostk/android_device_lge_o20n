@@ -74,11 +74,11 @@ final class Picture {
     }
 
     private static String key(Mode mode, Value value) {
-        return mode.name() + "." + value.name();
+        return Input.prefix() + mode.name() + "." + value.name();
     }
 
     static Mode mode(Context context) {
-        String name = saved(context).getString(KEY_MODE, Mode.STANDARD.name());
+        String name = saved(context).getString(Input.prefix() + KEY_MODE, Mode.STANDARD.name());
         for (Mode m : Mode.values()) if (m.name().equals(name)) return m;
         return Mode.STANDARD;
     }
@@ -98,7 +98,7 @@ final class Picture {
     }
 
     static void choose(Context context, Mode mode) {
-        saved(context).edit().putString(KEY_MODE, mode.name()).apply();
+        saved(context).edit().putString(Input.prefix() + KEY_MODE, mode.name()).apply();
         send(context);
     }
 
@@ -107,6 +107,21 @@ final class Picture {
         for (Value v : Value.values()) edit.remove(key(mode(context), v));
         edit.apply();
         send(context);
+    }
+
+    /** webOS's "Apply to all inputs": this mode with its values, for the apps too. */
+    static void useForAll(Context context) {
+        Mode mode = mode(context);
+        SharedPreferences.Editor edit = saved(context).edit();
+        for (int port = 0; port <= Input.PORTS; port++) {
+            edit.putString(Input.prefix(port) + KEY_MODE, mode.name());
+            for (Value v : Value.values()) edit.putInt(Input.prefix(port) + mode.name() + "." + v.name(), get(context, v));
+        }
+        edit.apply();
+    }
+
+    static void copyOnce(Context context) {
+        Input.copyOnce(saved(context), key -> true);
     }
 
     /** After a start of the TV: an update can bring other usual values. */
@@ -131,7 +146,7 @@ final class Picture {
         return all.toString();
     }
 
-    private static void send(Context context) {
+    static void send(Context context) {
         context.getSystemService(AudioManager.class).setParameters("o20n_picture=" + text(context));
     }
 }

@@ -10,6 +10,9 @@ public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        Picture.copyOnce(this);
+        Sound.copyOnce(this);
+        Input.start(this);
         Standby.start(this);
         InputRow.start(this);
         Volume volume = Volume.start(this);

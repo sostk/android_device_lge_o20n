@@ -17,6 +17,11 @@ public class PanelActivity extends RowsActivity {
     }
 
     @Override
+    boolean ofInput() {
+        return true;
+    }
+
+    @Override
     void addRows() {
         // first, so that the settings button and OK are enough: not every remote has an INPUT button
         row(R.string.inputs, null, () -> {

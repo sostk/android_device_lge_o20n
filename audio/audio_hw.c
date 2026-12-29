@@ -83,6 +83,8 @@
 #define VOLUME_KEY "o20n_volume" /* from tuning/, 0 to 100: Android leaves the volume of the TV's own outputs to the chip */
 #define VOLUME_PROPERTY "vendor.o20n.volume" /* for a restart of the sound service */
 #define VOLUME_START 10 /* webOS's */
+#define CURVE_KEY "o20n_volume_control" /* from tuning/, webOS's name of it: low, medium or high, for the speakers */
+#define CURVE_PROPERTY "persist.vendor.o20n.volume_control"
 
 struct o20n_input {
     int port, volume, soundbar; /* wanted */
@@ -112,6 +114,7 @@ struct o20n_audio {
     bool loaded; /* the chip has the tables of "now" */
     uint8_t now[LGSE_CONTROLS][LGSE_BLOCK];
     int volume; /* 0 to 100 */
+    int curve; /* enum lgse_curve */
 };
 
 struct o20n_out {
@@ -192,9 +195,9 @@ static int each(struct mixer* mixer, const char* name, int outputs, int input, i
 
 /* The volume of the TV's own outputs. The speakers get it in the sound engine, after everything else, like in webOS. */
 static int own_volume(struct o20n_audio* dev, struct mixer* mixer, int outputs) {
-    uint32_t gain = lgse_gain(&dev->tables, dev->volume);
-    const uint32_t speakers[2] = {gain, dev->volume};
-    double part = gain ? pow(10, (gain / 256.0 - LGSE_VOLUME_FULL / 256.0) / 20) : 0;
+    uint32_t gain = lgse_gain(&dev->tables, LGSE_MEDIUM, dev->volume);
+    const uint32_t speakers[2] = {lgse_gain(&dev->tables, dev->curve, dev->volume), dev->volume};
+    double part = gain ? pow(10, lgse_db(gain) / 20) : 0;
     int ret = 0;
     if (outputs & SPEAKERS) ret = set(mixer, "LGSE Var Fn009", speakers, sizeof(speakers));
     if (outputs & OPTICAL) SET("Gain Output", OPTICAL, lround(GAIN_0DB * part));
@@ -678,6 +681,14 @@ static void output_changed(struct o20n_audio* dev, int old_db) {
     }
 }
 
+/* at once if something plays */
+static void volume_changed(struct o20n_audio* dev) {
+    struct mixer* mixer;
+    if (!dev->out || !dev->out->pcm || !dev->output || !(mixer = mixer_open(CARD))) return;
+    own_volume(dev, mixer, dev->output);
+    mixer_close(mixer);
+}
+
 static int adev_set_parameters(struct audio_hw_device* device, const char* kvpairs) {
     struct o20n_audio* dev = (struct o20n_audio*)device;
     struct str_parms* parms = str_parms_create_str(kvpairs);
@@ -721,17 +732,25 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
             ret = -EINVAL;
         }
     }
+    if (str_parms_get_str(parms, CURVE_KEY, text, sizeof(text)) >= 0) {
+        if (lgse_parse_curve(text, &n)) {
+            pthread_mutex_lock(&dev->lock);
+            if (n != dev->curve) {
+                dev->curve = n;
+                volume_changed(dev);
+            }
+            pthread_mutex_unlock(&dev->lock);
+            property_set(CURVE_PROPERTY, text);
+        } else {
+            ALOGE("wrong volume control \"%s\"", text);
+            ret = -EINVAL;
+        }
+    }
     if (str_parms_get_str(parms, VOLUME_KEY, text, sizeof(text)) >= 0) {
         if (number_parse(text, LGSE_VOLUME_MAX, &n)) {
             pthread_mutex_lock(&dev->lock);
             dev->volume = n;
-            if (dev->out && dev->out->pcm && dev->output) {
-                struct mixer* mixer = mixer_open(CARD);
-                if (mixer) {
-                    own_volume(dev, mixer, dev->output);
-                    mixer_close(mixer);
-                }
-            }
+            volume_changed(dev);
             pthread_mutex_unlock(&dev->lock);
             property_set(VOLUME_PROPERTY, text);
         } else {
@@ -846,6 +865,8 @@ static int adev_open(const hw_module_t* module, const char* name, hw_device_t** 
     if (property_get(MODE_PROPERTY, tone, "") <= 0 || !lgse_parse_mode(tone, &dev->mode)) strcpy(dev->mode.name, "standard");
     dev->lgse = lgse_read(LGSE_FILE, &dev->tables) && property_get_bool(LGSE_PROPERTY, true);
     if (!dev->tables.file) ALOGW("no " LGSE_FILE);
+    dev->curve = LGSE_MEDIUM;
+    if (property_get(CURVE_PROPERTY, tone, "") > 0) lgse_parse_curve(tone, &dev->curve);
     dev->volume = VOLUME_START;
     if (property_get(VOLUME_PROPERTY, tone, "") > 0) number_parse(tone, LGSE_VOLUME_MAX, &dev->volume);
     dev->local = SPEAKERS;

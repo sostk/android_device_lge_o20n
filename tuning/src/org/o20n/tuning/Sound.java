@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.media.AudioManager;
 
+import java.util.Locale;
 import java.util.StringJoiner;
 
 /**
@@ -12,6 +13,7 @@ import java.util.StringJoiner;
  */
 final class Sound {
     private static final String KEY_MODE = "mode";
+    private static final String KEY_VOLUME_CONTROL = "volume_control";
 
     enum Value {
         BASS(R.string.bass, -10, 10, 1, true),
@@ -58,6 +60,9 @@ final class Sound {
         }
     }
 
+    /** webOS's volume curves for the speakers, in the order of R.array.volume_controls. */
+    enum VolumeControl { LOW, MEDIUM, HIGH }
+
     private Sound() {}
 
     private static SharedPreferences saved(Context context) {
@@ -83,9 +88,20 @@ final class Sound {
     }
 
     static Mode mode(Context context) {
-        String name = saved(context).getString(KEY_MODE, Mode.STANDARD.name());
+        String name = saved(context).getString(Input.prefix() + KEY_MODE, Mode.STANDARD.name());
         for (Mode m : Mode.values()) if (m.name().equals(name)) return m;
         return Mode.STANDARD;
+    }
+
+    static VolumeControl volumeControl(Context context) {
+        String name = saved(context).getString(KEY_VOLUME_CONTROL, VolumeControl.MEDIUM.name());
+        for (VolumeControl v : VolumeControl.values()) if (v.name().equals(name)) return v;
+        return VolumeControl.MEDIUM;
+    }
+
+    static void setVolumeControl(Context context, VolumeControl v) {
+        saved(context).edit().putString(KEY_VOLUME_CONTROL, v.name()).apply();
+        send(context);
     }
 
     static int get(Context context, Value value) {
@@ -98,18 +114,27 @@ final class Sound {
     }
 
     static void choose(Context context, Mode mode) {
-        saved(context).edit().putString(KEY_MODE, mode.name()).apply();
+        saved(context).edit().putString(Input.prefix() + KEY_MODE, mode.name()).apply();
         send(context);
     }
 
     static void reset(Context context) {
         SharedPreferences.Editor edit = saved(context).edit();
         for (Value v : Value.values()) edit.remove(key(context, v));
+        edit.remove(KEY_VOLUME_CONTROL);
         edit.apply();
         send(context);
     }
 
+    static void copyOnce(Context context) {
+        Input.copyOnce(saved(context), KEY_MODE::equals);
+    }
+
     static void send(Context context) {
+        context.getSystemService(AudioManager.class).setParameters(text(context));
+    }
+
+    static String text(Context context) {
         Mode mode = mode(context);
         StringJoiner all = new StringJoiner(",", "o20n_tone=", "");
         // LG's part: virtual surround only in its standard mode, the equalizer only in "My own"
@@ -120,6 +145,6 @@ final class Sound {
             if (v.ofMode) lg.add(Integer.toString(mode == Mode.OWN ? get(context, v) : 0));
             if (v != Value.SURROUND) all.add(Integer.toString(get(context, v)));
         }
-        context.getSystemService(AudioManager.class).setParameters(lg + ";" + all);
+        return lg + ";" + all + ";o20n_volume_control=" + volumeControl(context).name().toLowerCase(Locale.ROOT);
     }
 }

@@ -15,6 +15,8 @@
     <!-- programs that are only needed during the start (Tidy) -->
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission android:name="android.permission.KILL_ALL_BACKGROUND_PROCESSES" />
+    <!-- inputs/ tells which input is on the screen -->
+    <permission android:name="org.o20n.tuning.permission.INPUT" android:protectionLevel="signature" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application

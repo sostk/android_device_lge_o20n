@@ -10,6 +10,7 @@ public class SoundActivity extends RowsActivity {
     private final EnumMap<Sound.Value, TextView> mValues = new EnumMap<>(Sound.Value.class);
     private TextView mMode;
     private TextView mOutput;
+    private TextView mVolumeControl;
     private TextView mDigital;
     private TextView mEarc;
     private boolean mSpeaker;
@@ -20,6 +21,11 @@ public class SoundActivity extends RowsActivity {
     }
 
     @Override
+    boolean ofInput() {
+        return true;
+    }
+
+    @Override
     void addRows() {
         mMode = row(R.string.sound_mode, this::stepMode, () -> stepMode(1));
         mOutput = row(R.string.sound_out, null, () -> startActivity(new Intent(this, OutputActivity.class)));
@@ -27,6 +33,7 @@ public class SoundActivity extends RowsActivity {
             mValues.put(v, row(v.title, by -> step(v, by),
                     v == Sound.Value.NIGHT || v == Sound.Value.SURROUND ? () -> step(v, Sound.get(this, v) == 0 ? 1 : -1) : null));
         }
+        mVolumeControl = row(R.string.volume_control, this::stepVolumeControl, () -> stepVolumeControl(1));
         mDigital = row(R.string.digital_sound, this::stepDigital, () -> stepDigital(1));
         mEarc = row(R.string.earc, by -> earc(by > 0), () -> earc(!Outputs.earc(this)));
         row(R.string.hdmi_format, null, () -> startActivity(new Intent(this, FormatActivity.class)));
@@ -43,6 +50,12 @@ public class SoundActivity extends RowsActivity {
 
     private void earc(boolean on) {
         Outputs.setEarc(this, on);
+        show();
+    }
+
+    private void stepVolumeControl(int by) {
+        Sound.VolumeControl[] all = Sound.VolumeControl.values();
+        Sound.setVolumeControl(this, all[(Sound.volumeControl(this).ordinal() + by + all.length) % all.length]);
         show();
     }
 
@@ -67,6 +80,7 @@ public class SoundActivity extends RowsActivity {
         mSpeaker = output.ownSpeakers();
         mMode.setText(forSpeakers(arrows(getResources().getStringArray(R.array.sound_modes)[Sound.mode(this).ordinal()])));
         mOutput.setText(output.title);
+        mVolumeControl.setText(forSpeakers(arrows(getResources().getStringArray(R.array.volume_controls)[Sound.volumeControl(this).ordinal()])));
         mDigital.setText(arrows(getResources().getStringArray(R.array.digital_sound)[Outputs.digital(this)]));
         mEarc.setText(arrows(getString(Outputs.earc(this) ? R.string.on : R.string.off)));
         mValues.forEach((v, view) -> view.setText(v == Sound.Value.SURROUND ? forSpeakers(arrows(shown(v, Sound.get(this, v)))) : arrows(shown(v, Sound.get(this, v)))));

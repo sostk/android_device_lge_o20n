@@ -27,8 +27,8 @@
 #define LGSE_STATES 14
 #define LGSE_FILE_MAX 262144
 #define LGSE_VOLUME_MAX 100
-#define LGSE_VOLUME_FULL 0x7f00 /* 256 for each dB */
-#define LGSE_CURVE 1 /* medium, webOS's own choice */
+#define LGSE_VOLUME_FULL 0x7f00 /* the high byte is dB, the low one sixteenths of a dB, 0 to 15 */
+enum lgse_curve { LGSE_LOW, LGSE_MEDIUM /* webOS's own choice */, LGSE_HIGH };
 
 struct lgse_control {
     char name[36];
@@ -114,7 +114,7 @@ static inline bool lgse_read(const char* path, struct lgse_tables* t) {
         }
     }
     for (int i = 0; i < 3 * (LGSE_VOLUME_MAX + 1); i++)
-        if (t->gain[i] > LGSE_VOLUME_FULL) goto wrong;
+        if (t->gain[i] > LGSE_VOLUME_FULL || (t->gain[i] & 0xff) > 15) goto wrong;
     t->controls = head[0];
     t->file = b;
     return true;
@@ -124,12 +124,27 @@ wrong:
     return false;
 }
 
-/* webOS's volume, 256 for each dB and LGSE_VOLUME_FULL for the full sound. Without the file half a dB for each step. */
-static inline uint32_t lgse_gain(const struct lgse_tables* t, int volume) {
+static inline bool lgse_parse_curve(const char* text, int* curve) {
+    static const char* const names[] = {"low", "medium", "high"};
+    for (int i = LGSE_LOW; i <= LGSE_HIGH; i++) {
+        if (strcmp(text, names[i])) continue;
+        *curve = i;
+        return true;
+    }
+    return false;
+}
+
+/* webOS's volume, LGSE_VOLUME_FULL for the full sound. Without the file half a dB for each step. */
+static inline uint32_t lgse_gain(const struct lgse_tables* t, int curve, int volume) {
     if (volume <= 0) return 0;
     if (volume > LGSE_VOLUME_MAX) volume = LGSE_VOLUME_MAX;
-    return t->file ? t->gain[LGSE_CURVE * (LGSE_VOLUME_MAX + 1) + volume] : (uint32_t)(LGSE_VOLUME_FULL - (LGSE_VOLUME_MAX - volume) * 128);
+    if (t->file) return t->gain[curve * (LGSE_VOLUME_MAX + 1) + volume];
+    int below = LGSE_VOLUME_MAX - volume; /* half dBs */
+    return LGSE_VOLUME_FULL - (below + 1) / 2 * 256 + below % 2 * 8;
 }
+
+/* dB, 0 for the full sound */
+static inline double lgse_db(uint32_t gain) { return (int)(gain >> 8) - (LGSE_VOLUME_FULL >> 8) + (gain & 0xff) / 16.0; }
 
 /* What one control gets, lgse_size() bytes */
 static inline void lgse_value(const struct lgse_tables* t, const struct lgse_mode* m, int control, void* value) {

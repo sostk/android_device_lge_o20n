@@ -21,19 +21,24 @@ factory's white balance of one single TV. Both aren't in this repository. Withou
 without the second one white isn't neutral. Another TV has other numbers, webOS tells them:
 `luna-send -n 1 luna://com.webos.service.pqcontroller/getWhiteBalance '{"colorTemp":"cool"}'`, then `medium` and `warm`.
 
-Not in: gamut, dynamic contrast, dynamic colour, and a mode for each input. The new values haven't been seen on the TV yet.
+Each HDMI input has its own mode and values, and its own sound mode, the apps share one; `inputs/` tells `tuning/` which input is on
+the screen. "Apply to all inputs" is webOS's too. webOS also keeps one more mode for HDR in each input, here the same mode is
+used with its HDR values.
+
+Not in: gamut, dynamic contrast, dynamic colour. The new values haven't been seen on the TV yet.
 
 ## Sound
 
 The speakers sound like in webOS, because they get the same from the same chip: its sound engine does the modes, the equalizer
-("My own"), auto volume, virtual surround (Standard only) and the volume with webOS's 100 steps. `tuning/` says what is wanted,
+("My own"), auto volume, virtual surround (Standard only) and the volume with webOS's 100 steps and its three curves
+(Volume Control: Low, Medium, High). `tuning/` says what is wanted,
 `audio/audio_hw.c` sends the tables of `/vendor/etc/sound.bin` (`audio/lgse.h`), which aren't in this repository. That goes for apps
 and for HDMI inputs.
 
 Optical, headphones and soundbars go around the sound engine, as in webOS: the modes change nothing there. The bands, balance, auto
 volume and the delay are calculated in `audio/tone.h`, also bands added to one of LG's modes.
 
-Not in: AI Sound, Dolby Atmos in the speakers, webOS's "low" and "high" volume curve, and a mode for each input.
+Not in: AI Sound, Dolby Atmos in the speakers.
 
 ## Sound outputs
 

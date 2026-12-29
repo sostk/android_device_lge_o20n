@@ -1,6 +1,7 @@
 package org.o20n.inputs;
 
 import android.content.Context;
+import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.AudioDescriptor;
 import android.media.AudioDeviceInfo;
@@ -8,6 +9,8 @@ import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.os.Binder;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -21,6 +24,8 @@ import java.util.Objects;
 final class Sound {
     private static final String TAG = "HdmiInputs";
     private static final int LOOK_MS = 200, AGAIN_MS = 2000;
+    private final Context mContext;
+    private final Binder mPage = new Binder();
     private final AudioManager mManager;
     private final AudioFocusRequest mFocus;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
@@ -39,6 +44,7 @@ final class Sound {
     };
 
     Sound(Context context) {
+        mContext = context;
         mManager = context.getSystemService(AudioManager.class);
         mFocus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(attributes()).setOnAudioFocusChangeListener(change -> { }).build();
@@ -51,9 +57,19 @@ final class Sound {
 
     void start(int port) {
         mPort = port;
+        tellTuning();
         if (mSilence == null) mManager.requestAudioFocus(mFocus);    // the music of another app stops
         mHandler.removeCallbacks(mLook);
         mLook.run();
+    }
+
+    /** Each input has its own picture and sound mode. If this app is ended, the binder tells it. */
+    private void tellTuning() {
+        Bundle page = new Bundle();
+        page.putBinder("page", mPage);
+        mContext.sendBroadcast(new Intent("org.o20n.tuning.INPUT").setPackage("org.o20n.tuning")
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_RECEIVER_REGISTERED_ONLY)
+                .putExtras(page).putExtra("port", mPort));
     }
 
     private boolean play() {
@@ -79,6 +95,7 @@ final class Sound {
     void stop() {
         mHandler.removeCallbacks(mLook);
         mPort = 0;
+        tellTuning();
         send();
         if (mSilence != null) mSilence.release();
         mSilence = null;
