@@ -3,9 +3,25 @@
 ## Settings
 
 The settings button of the remote opens a panel with picture and sound settings (`tuning/`), held down it opens Android's
-settings. They are also in Android's settings under Display & Sound. Picture: modes, contrast, brightness, colour and tint of
-videos, set in LG's picture driver by the kernel (`kdriver/core/pe/pe_settings.c`). Sound: modes, five bands, balance, night
-mode and a delay, calculated in `audio/tone.h` for the speakers and ARC/eARC.
+settings. They are also in Android's settings under Display & Sound. Sound: modes, five bands, balance, night mode and a delay,
+calculated in `audio/tone.h` for the speakers and ARC/eARC.
+
+## Picture
+
+The modes and their values are the ones of webOS, with others for HDR. `tuning/` passes them on through `audio/audio_hw.c` as
+`persist.vendor.o20n.picture`, `hwcomposer/PictureTables.cpp` gives them to the driver:
+
+- Videos and HDMI inputs: contrast, brightness, colour, tint, sharpness, super resolution, noise reduction, MPEG noise reduction and
+  smooth gradation. LG's driver goes back to its own values with every new kind of signal, the kernel counts that
+  (`/sys/module/o20n_picture/parameters/resets`) and everything is sent again.
+- The whole screen, menus too: colour temperature and gamma.
+
+The tables are in `/vendor/etc/picture.bin`, made on a PC with the library of webOS, and `/vendor/etc/white-balance.txt` has the
+factory's white balance of one single TV. Both aren't in this repository. Without the first one the driver keeps its own values,
+without the second one white isn't neutral. Another TV has other numbers, webOS tells them:
+`luna-send -n 1 luna://com.webos.service.pqcontroller/getWhiteBalance '{"colorTemp":"cool"}'`, then `medium` and `warm`.
+
+Not in: OLED light, gamut, dynamic contrast, dynamic colour, and a mode for each input. The new values haven't been seen on the TV yet.
 
 ## Sound outputs
 

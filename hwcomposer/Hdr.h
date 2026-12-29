@@ -25,6 +25,8 @@ public:
     void set(int window, const Picture& picture);
     // from the mastering display and the brightest pixel, 0 if not known
     static int peak(int mastering, int content);
+    // the same in the numbers of LG's picture library
+    static int pqType(Type type);
 
 private:
     struct Tables;

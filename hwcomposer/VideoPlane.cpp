@@ -59,8 +59,8 @@ bool setWindowControl(int fd, uint32_t id, const T& value) {
 }
 }  // namespace
 
-VideoPlane::VideoPlane(int screenWidth, int screenHeight)
-    : mScreenWidth(screenWidth), mScreenHeight(screenHeight), mFields(property_get_bool("ro.boot.o20n.fields", true)) {}
+VideoPlane::VideoPlane(int screenWidth, int screenHeight, BurnInProtection& protection, ScreenColours& colours)
+    : mScreenWidth(screenWidth), mScreenHeight(screenHeight), mProtection(protection), mColours(colours), mFields(property_get_bool("ro.boot.o20n.fields", true)) {}
 
 bool VideoPlane::open(bool dolby) {
     if (mVo >= 0 && dolby != mDolby) hide();    // only a new queue takes the flag
@@ -92,7 +92,9 @@ void VideoPlane::hide() {
     if (mWindow >= 0) {
         setBlack(true);
         setWindowControl(mWindow, kVscConnectInfo, vsc_connect_info{kFromNothing, 0, 0, kToNothing});
+        mProtection.video({}, {});
         setColours({0, 1, 0, 0});    // for whatever is shown there next
+        mTables.forget();
         ::close(mWindow);
     }
     mVo = mWindow = -1;
@@ -119,6 +121,7 @@ void VideoPlane::setColours(const VideoColours& c) {
     }
     if (p == mPicture) return;
     mHdr.set(mWindow, p);
+    mColours.video(p.type != Hdr::Picture{}.type);
     mPicture = p;
 }
 
@@ -139,9 +142,15 @@ void VideoPlane::setRate(const VideoTicket& t) {
     mRate = rate;
 }
 
+void VideoPlane::setTables(const VideoTicket& t) {
+    mTables.update({true, Hdr::pqType(mPicture.type), mPicture.colours == 2, t.shownHeight(), mInterlaced, t.rateBy > 0 && t.rate > 61 * t.rateBy});
+}
+
 bool VideoPlane::setWindow(const Rect& in, int width, int height, const Rect& out) {
     auto r = [](const Rect& a) { return vsc_rect{(uint16_t)a.x, (uint16_t)a.y, (uint16_t)a.w, (uint16_t)a.h}; };
-    return setWindowControl(mWindow, kVscWinRegion, vsc_win_region{r(in), {0, 0, (uint16_t)width, (uint16_t)height}, r(out), 0});
+    if (!setWindowControl(mWindow, kVscWinRegion, vsc_win_region{r(in), {0, 0, (uint16_t)width, (uint16_t)height}, r(out), 0})) return false;
+    mProtection.video({in.x, in.y, in.w, in.h}, {out.x, out.y, out.w, out.h});
+    return true;
 }
 
 bool VideoPlane::show(const VideoTicket& t, const hwc_frect_t& from, const hwc_rect_t& to) {
@@ -183,6 +192,7 @@ bool VideoPlane::show(const VideoTicket& t, const hwc_frect_t& from, const hwc_r
         setColours(t.colours);
         if (newSize) mInterlaced = false;
         setRate(t);
+        setTables(t);
         int waiting = 0;
         if (mInterlaced && mNumber && !newSize && CALL(mVo, VO_GET_DISPLAYING_QUEUE_SIZE, &waiting) >= 0 && waiting > kMostWaiting) {
             mNumber = t.number;
@@ -204,6 +214,8 @@ bool VideoPlane::show(const VideoTicket& t, const hwc_frect_t& from, const hwc_r
         if (!mNumber || newSize) CALL(mVo, VO_WRITE_PICTURE, &p);
         if (mBlack) setBlack(false);
         mNumber = t.number;
+    } else {
+        setTables(t);    // the picture mode can change while the video is stopped
     }
     return true;
 }

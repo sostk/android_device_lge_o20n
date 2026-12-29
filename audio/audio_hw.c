@@ -71,6 +71,8 @@
 #define DOLBY_PROPERTY "persist.vendor.o20n.hdmi_dolby"
 #define SHAPE_KEY "o20n_shape" /* from tuning/, only passed on: a system app can't write vendor properties. hwcomposer/Shape.h checks it */
 #define SHAPE_PROPERTY "persist.vendor.o20n.shape"
+#define PICTURE_KEY "o20n_picture" /* the same, for hwcomposer/PictureTables.h */
+#define PICTURE_PROPERTY "persist.vendor.o20n.picture"
 #define INPUT_LOOK_NS 80000000LL /* after a change of the sample rate the driver says "no sound" for 140 ms */
 #define TONE_KEY "o20n_tone" /* AudioManager.setParameters() from tuning/ */
 #define TONE_PROPERTY "persist.vendor.o20n.tone"
@@ -745,6 +747,10 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
     if (str_parms_get_str(parms, SHAPE_KEY, text, sizeof(text)) >= 0) {
         if (text[strspn(text, "abcdefghijklmnopqrstuvwxyz0123456789,-")]) ret = -EINVAL;
         else property_set(SHAPE_PROPERTY, text);
+    }
+    if (str_parms_get_str(parms, PICTURE_KEY, text, sizeof(text)) >= 0) {
+        if (text[strspn(text, "0123456789,-")]) ret = -EINVAL;
+        else property_set(PICTURE_PROPERTY, text);
     }
     str_parms_destroy(parms);
     return ret;

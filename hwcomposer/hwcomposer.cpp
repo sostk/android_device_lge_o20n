@@ -26,6 +26,7 @@
 #include "../hdmi/input_handle.h"
 #include "BurnInProtection.h"
 #include "HdmiInput.h"
+#include "PictureTables.h"
 #include "Standby.h"
 #include "VideoPlane.h"
 
@@ -52,7 +53,7 @@ struct Layer {
 class Composer : public HWC2OnFbAdapter {
 public:
     explicit Composer(framebuffer_device_t* fb)
-        : HWC2OnFbAdapter(fb), mFb(fb), mPlane(fb->width, fb->height), mInput(fb->width, fb->height),
+        : HWC2OnFbAdapter(fb), mFb(fb), mPlane(fb->width, fb->height, mProtection, mColours), mInput(fb->width, fb->height, mProtection, mColours),
           mDirect(property_get_bool("ro.boot.o20n.direct_video", false)), mHdr(mDirect && property_get_bool("ro.boot.o20n.hdr", true)),
           mDolby(mHdr && property_get_bool("ro.boot.o20n.dolby_vision", false)) {
         mBase = hwc2_device::getFunction;
@@ -189,7 +190,7 @@ private:
         Layer* a = c.mVideo ? c.find(c.mVideo) : nullptr;
         if (!c.mDirect && !a && !c.mWasVideo && !c.mCleared) {
             const int32_t r = c.base<HWC2_PFN_PRESENT_DISPLAY>(HWC2_FUNCTION_PRESENT_DISPLAY)(d, display, fence);
-            if (r == HWC2_ERROR_NONE) c.mProtection.shown();
+            if (r == HWC2_ERROR_NONE) c.shown();
             return r;
         }
         if (c.getState() != State::VALIDATED) return HWC2_ERROR_NOT_VALIDATED;
@@ -223,8 +224,13 @@ private:
         }
         c.mDrawnNew = false;
         c.mWasVideo = video;
-        c.mProtection.shown();
+        c.shown();
         return HWC2_ERROR_NONE;
+    }
+
+    void shown() {
+        mProtection.shown();
+        mColours.start();
     }
 
     // the decoder makes the buffer's width a multiple of 16, see C2LgVideoDec
@@ -292,9 +298,10 @@ private:
     }
 
     framebuffer_device_t* const mFb;
+    BurnInProtection mProtection;    // these before the two that use them
+    ScreenColours mColours;
     VideoPlane mPlane;
     HdmiInput mInput;
-    BurnInProtection mProtection;
     Standby mStandby;
     const bool mDirect;
     const bool mHdr;            // films in HDR go to the panel as HDR

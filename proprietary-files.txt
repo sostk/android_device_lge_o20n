@@ -27,6 +27,11 @@ lgse/standard.txt:vendor/etc/lgse/standard.txt
 # LG's HDR brightness curves and colours for the panel
 hdr/hdr.bin:vendor/etc/hdr.bin
 
+# LG's sharpness and noise tables and what the picture settings mean for the chip
+picture/picture.bin:vendor/etc/picture.bin
+# the factory white balance of this one TV: red, green and blue for cool, medium and warm
+picture/white-balance.txt:vendor/etc/white-balance.txt
+
 # LG's Dolby Vision library with webOS' C library, and dolby/o20n-dolby.c. Made with dolby/build.sh
 dolby/o20n-dolby:vendor/bin/o20n-dolby;MAKE_COPY_RULE_ONLY
 dolby/ld-linux.so.3:vendor/bin/o20n-dolby-ld;MAKE_COPY_RULE_ONLY

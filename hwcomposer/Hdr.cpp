@@ -99,6 +99,11 @@ uint32_t between(const uint32_t* at, const uint32_t* y, int n, uint32_t peak) {
 }
 }  // namespace
 
+int Hdr::pqType(Type type) {
+    static constexpr int kPqTypes[] = {0, 2, 3, 1, 1};
+    return kPqTypes[type];
+}
+
 void Hdr::set(int window, const Picture& p) {
     if (mPicture < 0) mPicture = open(kPicture, O_RDWR | O_CLOEXEC);
     if (mPicture < 0) {
@@ -106,8 +111,7 @@ void Hdr::set(int window, const Picture& p) {
         return;     // only half of it would be worse than nothing
     }
     static constexpr int kWindowTypes[] = {0, 1, 3, 2, 5};
-    static constexpr uint32_t kPqTypes[] = {0, 2, 3, 1, 1};
-    const uint32_t type = kPqTypes[p.type];
+    const uint32_t type = pqType(p.type);
     static constexpr const char* kNames[] = {"SDR", "HDR10", "HLG", "Dolby Vision", "Dolby Vision, low latency"};
     ALOGI("the picture is %s, colours %d, up to %d cd/m2", kNames[p.type], p.colours, p.peak);
 

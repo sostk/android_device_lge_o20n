@@ -7,7 +7,9 @@ allow hal_graphics_composer_default ion_device:chr_file r_file_perms;
 allow hal_graphics_composer_default video_device:chr_file rw_file_perms;
 # HDMI inputs, too
 allow hal_graphics_composer_default o20n_hdmi_device:chr_file rw_file_perms;
-# the aspect ratio for them (tuning/)
+# the aspect ratio for them and the picture mode (tuning/)
 get_prop(hal_graphics_composer_default, vendor_o20n_prop)
+# tells when the driver went back to its own picture values
+r_dir_file(hal_graphics_composer_default, sysfs_o20n_picture)
 # standby: the panel goes black
 r_dir_file(hal_graphics_composer_default, sysfs_o20n_standby)

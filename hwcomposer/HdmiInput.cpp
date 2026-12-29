@@ -134,7 +134,10 @@ void HdmiInput::hide() {
         mute(true);
         connect_info nothing = {kFromNothing, 0, 0, kToNothing};
         control(mWindow, true, kConnectInfo, &nothing);
+        mProtection.video({}, {});
         mHdr.set(mWindow, {});  // for whatever is shown there next
+        mColours.video(false);
+        mTables.forget();
         close(mWindow);
     }
     if (mPorts >= 0) {
@@ -153,15 +156,15 @@ void HdmiInput::mute(bool on) {
     if (ioctl(mWindow, VIDIOC_S_CTRL, &c)) ALOGE("HDMI %d, black %d: %s", mPort, on, strerror(errno));
 }
 
-// {0, 0}: no picture comes in
+// width 0: no picture comes in
 HdmiInput::Size HdmiInput::signal() {
     connection_state c = {(uint32_t)chip_port(mPort), 0};
-    if (!control(mPorts, false, kConnected, &c) || !c.state) return {0, 0};
+    if (!control(mPorts, false, kConnected, &c) || !c.state) return {};
     timing_info t = {};
     t.port = chip_port(mPort);
-    if (!control(mPorts, false, kTiming, &t)) return {0, 0};
-    const Size s = {t.active.w, t.active.h};
-    return s.w >= 320 && s.w <= 4096 && s.h >= 200 && s.h <= 2304 ? s : Size{0, 0};
+    if (!control(mPorts, false, kTiming, &t)) return {};
+    const Size s = {t.active.w, t.active.h, t.scanType == 0, t.vFreq > 610};    // vFreq is in tenths
+    return s.w >= 320 && s.w <= 4096 && s.h >= 200 && s.h <= 2304 ? s : Size{};
 }
 
 // what the device says about its picture
@@ -193,7 +196,9 @@ bool HdmiInput::place(const Size& s, const Rect& to, const Shape& shape) {
     auto w16 = [](int v) { return (uint16_t)v; };
     win_region w = {{w16(f.x), w16(f.y), w16(f.w), w16(f.h)}, {0, 0, w16(s.w), w16(s.h)}, {w16(r.x), w16(r.y), w16(r.w), w16(r.h)}, 0};
     ALOGI("HDMI %d: %dx%d+%d+%d of %dx%d at %dx%d+%d+%d", mPort, f.w, f.h, f.x, f.y, s.w, s.h, r.w, r.h, r.x, r.y);
-    return control(mWindow, true, kWinRegion, &w);
+    if (!control(mWindow, true, kWinRegion, &w)) return false;
+    mProtection.video({f.x, f.y, f.w, f.h}, {r.x, r.y, r.w, r.h});
+    return true;
 }
 
 void HdmiInput::follow() {
@@ -213,11 +218,14 @@ void HdmiInput::follow() {
         const Hdr::Picture what = now.w ? kind(now) : Hdr::Picture{};
         if (now.w && now == seen && what == kindSeen && (!told || !(what == kindSet))) {
             mHdr.set(mWindow, what);
+            mColours.video(what.type != Hdr::Picture{}.type);
             kindSet = what;
             told = true;
         }
         kindSeen = what;
         const bool steady = now.w && now == placed && what == kindSet;    // since the last look
+        // before it is seen. The driver goes back to its own values when it notices the new picture, that is over by now
+        if (steady) mTables.update({false, Hdr::pqType(what.type), what.colours == 2, now.h, now.interlaced, now.fast});
         if (black && steady) {    // webOS waits 60 to 330 ms
             mute(false);
             black = false;

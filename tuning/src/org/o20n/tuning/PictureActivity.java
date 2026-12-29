@@ -21,18 +21,24 @@ public class PictureActivity extends RowsActivity {
         mMode = row(R.string.picture_mode, this::stepMode, () -> stepMode(1));
         for (Picture.Value v : Picture.Value.values()) mValues.put(v, row(v.title, by -> step(v, by), null));
         mShape = row(R.string.shape, null, () -> startActivity(new Intent(this, ShapeActivity.class)));
-        row(R.string.reset, null, () -> check(Picture.reset(this)));
+        row(R.string.reset, null, () -> {
+            Picture.reset(this);
+            show();
+        });
     }
 
     private void stepMode(int by) {
         Picture.Mode[] all = Picture.Mode.values();
-        check(Picture.choose(this, all[(Picture.mode(this).ordinal() + by + all.length) % all.length]));
+        Picture.choose(this, all[(Picture.mode(this).ordinal() + by + all.length) % all.length]);
+        show();
     }
 
     private void step(Picture.Value value, int by) {
         int now = Picture.get(this, value);
-        int next = Math.max(0, Math.min(100, now + by));
-        if (next != now) check(Picture.set(this, value, next));
+        int next = Math.max(0, Math.min(value.max, now + by));
+        if (next == now) return;
+        Picture.set(this, value, next);
+        show();
     }
 
     @Override
@@ -43,8 +49,12 @@ public class PictureActivity extends RowsActivity {
     }
 
     private String shown(Picture.Value value, int n) {
-        if (value != Picture.Value.TINT) return Integer.toString(n);
+        if (value.isStep()) return getResources().getStringArray(R.array.steps)[n];
+        if (value == Picture.Value.GAMMA) return getResources().getStringArray(R.array.gammas)[n];
+        if (!value.hasMiddle()) return Integer.toString(n);
         if (n == Picture.MIDDLE) return "0";
-        return getString(n < Picture.MIDDLE ? R.string.red : R.string.green, Math.abs(n - Picture.MIDDLE));
+        boolean less = n < Picture.MIDDLE;
+        int side = value == Picture.Value.TINT ? (less ? R.string.red : R.string.green) : (less ? R.string.warm : R.string.cool);
+        return getString(side, Math.abs(n - Picture.MIDDLE));
     }
 }

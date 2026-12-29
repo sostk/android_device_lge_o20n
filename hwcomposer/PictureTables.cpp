@@ -1,0 +1,268 @@
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+#define LOG_TAG "hwcomposer.o20n"
+#include "PictureTables.h"
+
+#include <cutils/properties.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/videodev2.h>
+#include <log/log.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/system_properties.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <iterator>
+#include <thread>
+#include <vector>
+
+namespace {
+constexpr char kDevice[] = "/dev/video50", kFile[] = "/vendor/etc/picture.bin", kWhite[] = "/vendor/etc/white-balance.txt", kCount[] = "/sys/module/o20n_picture/parameters/resets";
+constexpr auto kLookEvery = std::chrono::milliseconds(250);
+
+// LG's additions to V4L2, linux/v4l2-ext/v4l2-controls-ext.h
+constexpr uint32_t kVpq = V4L2_CID_USER_BASE + 0x3000 + 0x400;
+constexpr uint32_t kValues = kVpq + 1, kSharpness = kVpq + 2, kNoise = kVpq + 7, kMpegNoise = kVpq + 8, kDecontour = kVpq + 34;
+constexpr uint32_t kGamma = kVpq + 11, kTemperature = kVpq + 18;
+constexpr int kSteps = 1024, kFull = 32767, kAsItIs = 192;
+constexpr uint16_t kFromHdmi = 5, kFromFilm = 10;
+
+constexpr int kKinds = 4, kSizes[kKinds] = {980, 648, 216, 672}, kLevels[kKinds] = {51, 4, 4, 4}, kAll = 51 + 3 * 4;
+
+struct pq_data { uint32_t version, length, window; const void* data; };
+struct pq_table { uint16_t head[4]; const void* data; };
+struct pq_values { int32_t shown[4], chip[4]; };
+struct pq_gamma { uint32_t steps; const uint32_t* colour[3]; };
+static_assert(sizeof(pq_data) == 24 && sizeof(pq_table) == 16 && sizeof(pq_values) == 32 && sizeof(pq_gamma) == 32);
+
+// webOS's standard mode, until tuning/ says something
+constexpr PictureTables::Levels kStandard[2] = {{95, 50, 55, 0, 25, 1, 1, 1, 1, 20, 2}, {100, 50, 65, 0, 25, 1, 1, 1, 1, 20, 1}};
+}  // namespace
+
+// picture.bin, made with LG's own library for the 65 inch C1
+struct PictureTables::File {
+    char name[8];
+    uint16_t have[kKinds];                          // different tables of each kind
+    uint16_t index[2][4][2][2][4][kAll];            // fast, hdr, interlaced, film, size, level of each kind
+    int16_t chip[4][2][4][101];                     // hdr, wide, value: what the chip gets for 0 to 100
+    uint16_t gamma[4][kSteps];                      // low, medium, high 1, high 2
+    uint8_t tables[];
+
+    const uint8_t* table(int kind, int number) const {
+        const uint8_t* t = tables;
+        for (int k = 0; k < kind; k++) t += kSizes[k] * have[k];
+        return t + kSizes[kind] * number;
+    }
+    bool good(size_t size) const {
+        if (size < sizeof(File) || memcmp(name, "O20NPQ02", 8)) return false;
+        size_t all = sizeof(File);
+        for (int k = 0; k < kKinds; k++) all += kSizes[k] * have[k];
+        if (size != all) return false;
+        const uint16_t* i = &index[0][0][0][0][0][0];
+        for (size_t n = 0; n < sizeof(index) / sizeof(*i); n += kAll)
+            for (int k = 0, l = 0; k < kKinds; k++)
+                for (int q = 0; q < kLevels[k]; q++)
+                    if (i[n + l++] >= have[k]) return false;
+        return true;
+    }
+};
+
+PictureTables::~PictureTables() {
+    if (mPicture >= 0) close(mPicture);
+    if (mCount >= 0) close(mCount);
+    // the file stays mapped, this lives as long as the process
+}
+
+bool PictureTables::open() {
+    if (mTried) return mFile;
+    mTried = true;
+    mPicture = ::open(kDevice, O_RDWR | O_CLOEXEC);
+    if (mPicture < 0) ALOGE("%s: %s", kDevice, strerror(errno));
+    mCount = ::open(kCount, O_RDONLY | O_CLOEXEC);
+    if (mCount < 0) ALOGW("%s: %s", kCount, strerror(errno));   // an older kernel
+    if (mPicture >= 0) mFile = file();
+    return mFile;
+}
+
+const PictureTables::File* PictureTables::file() {
+    static const File* const f = [] {
+    const int fd = ::open(kFile, O_RDONLY | O_CLOEXEC);
+    struct stat s = {};
+    void* p = MAP_FAILED;
+    if (fd >= 0 && !fstat(fd, &s) && s.st_size >= (off_t)sizeof(File)) p = mmap(nullptr, s.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    if (fd >= 0) close(fd);
+    if (p != MAP_FAILED && !static_cast<File*>(p)->good(s.st_size)) {
+        munmap(p, s.st_size);
+        p = MAP_FAILED;
+    }
+    if (p == MAP_FAILED) ALOGE("%s isn't usable, the picture keeps the driver's own values", kFile);
+    return p == MAP_FAILED ? nullptr : static_cast<const File*>(p);
+    }();
+    return f;
+}
+
+bool PictureTables::parse(const char* text, Levels levels[2]) {
+    static constexpr int kLow[] = {0, 0, 0, -50, 0, 0, 0, 0, 0, -50, 0}, kHigh[] = {100, 100, 100, 50, 50, 3, 3, 3, 3, 50, 3};
+    constexpr int n = std::size(kLow);
+    int all[2 * n];
+    for (int i = 0; i < 2 * n; i++) {
+        char* end;
+        errno = 0;
+        const long v = strtol(text, &end, 10);
+        if (errno || end == text || *end != (i < 2 * n - 1 ? ',' : 0) || v < kLow[i % n] || v > kHigh[i % n]) return false;
+        all[i] = v;
+        text = end + 1;
+    }
+    static_assert(sizeof(Levels) == n * sizeof(int));
+    memcpy(levels, all, sizeof(all));
+    return true;
+}
+
+void PictureTables::wanted(std::string* seen, Levels levels[2]) {
+    char text[PROPERTY_VALUE_MAX];
+    property_get(PICTURE_PROPERTY, text, "");
+    if (*seen == text && !seen->empty()) return;
+    *seen = text;
+    if (!parse(text, levels)) memcpy(levels, kStandard, sizeof(kStandard));
+}
+
+int PictureTables::resets() {
+    char text[16] = "";
+    if (mCount < 0 || pread(mCount, text, sizeof(text) - 1, 0) <= 0) return 0;
+    return atoi(text);
+}
+
+bool PictureTables::send(int picture, uint32_t id, const void* data, uint32_t size) {
+    pq_data d = {1, size, 0, data};
+    v4l2_ext_control c = {};
+    c.id = id;
+    c.size = sizeof(d);
+    c.string = reinterpret_cast<char*>(&d);
+    v4l2_ext_controls all = {};
+    all.ctrl_class = V4L2_CTRL_CLASS_USER;
+    all.count = 1;
+    all.controls = &c;
+    // these drivers answer some errors with positive numbers
+    const int r = TEMP_FAILURE_RETRY(ioctl(picture, VIDIOC_S_EXT_CTRLS, &all));
+    if (r) ALOGE("picture, control 0x%x: %d %s", id, r, r < 0 ? strerror(errno) : "");
+    return !r;
+}
+
+bool PictureTables::sendTable(uint32_t id, const uint16_t head[4], int kind, int level, const uint16_t* index) {
+    pq_table t = {};
+    memcpy(t.head, head, sizeof(t.head));
+    for (int k = 0; k < kind; k++) index += kLevels[k];
+    t.data = mFile->table(kind, index[level]);
+    return send(mPicture, id, &t, sizeof(t));
+}
+
+void PictureTables::update(const Source& s) {
+    const auto now = std::chrono::steady_clock::now();
+    const bool same = mSent && s == mSource;
+    if (same && now < mNext) return;
+    mNext = now + kLookEvery;
+    if (!open()) return;
+
+    wanted(&mText, mLevels);
+    Levels l = mLevels[s.hdr != 0];
+    l.temperature = l.gamma = 0;    // ScreenColours does these
+    const int count = resets();     // before sending: one in between is seen the next time
+    if (same && l == mAt && count == mResets) return;
+
+    const int size = s.height < 650 ? 0 : s.height <= 900 ? 1 : s.height <= 1620 ? 2 : 3;   // LG's borders
+    const int hdr = std::clamp(s.hdr, 0, 3);
+    const uint16_t* index = mFile->index[s.fast][hdr][s.interlaced][s.film][size];
+    // first the sharpness: it also says where the picture comes from, and with that the driver may start over
+    const uint16_t source = s.film ? kFromFilm : kFromHdmi;
+    const uint16_t sharp[4] = {(uint16_t)l.sharpness, (uint16_t)l.superResolution, source, 0};
+    const uint16_t noise[4] = {(uint16_t)l.noise, source, 0, 0}, mpeg[4] = {(uint16_t)l.mpegNoise}, contour[4] = {(uint16_t)l.gradation};
+    bool ok = sendTable(kSharpness, sharp, 0, l.sharpness, index);
+    ok &= sendTable(kNoise, noise, 1, l.noise, index);
+    ok &= sendTable(kMpegNoise, mpeg, 2, l.mpegNoise, index);
+    ok &= sendTable(kDecontour, contour, 3, l.gradation, index);
+
+    pq_values v = {{l.contrast, l.brightness, l.colour, l.tint}, {}};
+    for (int i = 0; i < 4; i++) v.chip[i] = mFile->chip[hdr][s.wide][i][v.shown[i] + (i == 3 ? 50 : 0)];
+    ok &= send(mPicture, kValues, &v, sizeof(v));
+
+    const auto took = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - now);
+    ALOGI("picture values for %s, %d lines%s%s, HDR %d%s: %d %d %d %d, sharpness %d %d, noise %d %d %d%s, reset %d, %d us", s.film ? "a film" : "HDMI", s.height,
+          s.interlaced ? " interlaced" : "", s.fast ? ", fast" : "", hdr, s.wide ? ", wide" : "", l.contrast, l.brightness, l.colour, l.tint, l.sharpness,
+          l.superResolution, l.noise, l.mpegNoise, l.gradation, ok ? "" : ", not all taken", count, (int)took.count());
+    mSource = s;
+    mAt = l;
+    mResets = count;
+    mSent = true;
+}
+
+void ScreenColours::start() {
+    std::call_once(mOnce, [this] {
+        std::thread([this] {
+            uint32_t seen = 0;
+            for (;;) {
+                update();
+                const timespec most = {60, 0};
+                __system_property_wait(nullptr, seen, &seen, &most);    // until any property changes
+            }
+        }).detach();
+    });
+}
+
+void ScreenColours::video(bool hdr) {
+    std::lock_guard<std::mutex> l(mLock);
+    if (hdr == mHdr) return;
+    mHdr = hdr;
+    set();
+}
+
+void ScreenColours::update() {
+    std::lock_guard<std::mutex> l(mLock);
+    set();
+}
+
+// with LG's numbers and rounding: the colour temperature is a factor for each colour, between the factory's three points
+void ScreenColours::set() {
+    if (!mTried) {
+        mTried = true;
+        mPicture = open(kDevice, O_RDWR | O_CLOEXEC);
+        for (auto& point : mGain) std::fill(std::begin(point), std::end(point), kAsItIs);
+        int g[9], n = 0;
+        if (FILE* f = fopen(kWhite, "re")) {
+            while (n < 9 && fscanf(f, "%d", &g[n]) == 1 && g[n] >= 64 && g[n] <= kAsItIs) n++;
+            fclose(f);
+        }
+        if (n == 9) memcpy(mGain, g, sizeof(mGain));
+        else ALOGE("%s isn't usable, white isn't neutral", kWhite);
+        // the other place where webOS could change the colours stays neutral
+        static constexpr uint16_t kNeutral[6] = {kAsItIs, kAsItIs, kAsItIs, 64, 64, 64};
+        if (mPicture >= 0) PictureTables::send(mPicture, kTemperature, kNeutral, sizeof(kNeutral));
+    }
+    const PictureTables::File* file = PictureTables::file();
+    if (mPicture < 0 || !file) return;
+    PictureTables::wanted(&mText, mLevels);
+    const int t = mLevels[mHdr].temperature, gamma = mLevels[mHdr].gamma;
+    if (mSent && t == mTemperature && gamma == mGamma) return;
+
+    auto between = [t](int from, int a, int to, int b) { return a + (b - a) * (t - from) / (to - from); };
+    std::vector<uint32_t> line[3];
+    int gain[3];
+    for (int c = 0; c < 3; c++) {
+        const int cool = mGain[0][c], medium = mGain[1][c], warm = mGain[2][c], warm1 = medium + (warm - medium) * 20 / 50;
+        gain[c] = t >= 0 ? between(50, cool, 0, medium) : t >= -20 ? between(0, medium, -20, warm1) : between(-20, warm1, -50, warm);
+        const float factor = 0.5f + 0.5f * gain[c] / kAsItIs;
+        for (uint16_t v : file->gamma[gamma]) line[c].push_back(std::min(int(v * factor + 0.5), kFull));
+    }
+    const pq_gamma all = {kSteps, {line[0].data(), line[1].data(), line[2].data()}};
+    const bool ok = PictureTables::send(mPicture, kGamma, &all, sizeof(all));
+    ALOGI("the screen: colour temperature %d (%d %d %d), gamma %d%s%s", t, gain[0], gain[1], gain[2], gamma, mHdr ? ", HDR" : "", ok ? "" : ", not taken");
+    mTemperature = t;
+    mGamma = gamma;
+    mSent = true;
+}

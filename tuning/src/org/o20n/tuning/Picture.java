@@ -2,67 +2,67 @@ package org.o20n.tuning;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.util.Log;
+import android.media.AudioManager;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Paths;
-
-/** The picture modes and their values. The kernel forgets them when the TV is turned off, so they are saved here. */
+/**
+ * The picture modes and their values, with webOS's numbers. hwcomposer/PictureTables.cpp gives them to the chip and picks the ones
+ * for HDR by itself, audio/audio_hw.c brings them there.
+ */
 final class Picture {
-    private static final String TAG = "Picture";
-    private static final String DIR = "/sys/module/o20n_picture/parameters/";
     private static final String KEY_MODE = "mode";
     static final int MIDDLE = 50;
 
-    /**
-     * 0 to 100 on the screen, with webOS's meaning: these pairs (screen, chip) are what webOS sends to the chip on a C1, between
-     * them it is a straight line. The ends weren't measured. Contrast 512, brightness 512, colour 128 and tint 128 change nothing.
-     */
+    /** In the order of PictureTables::Levels. */
     enum Value {
-        CONTRAST(R.string.contrast, "contrast", 512, 0, 227, 85, 471, 95, 500, 100, 514),
-        BRIGHTNESS(R.string.brightness, "brightness", 512, 0, 412, 50, 512, 100, 612),
-        COLOUR(R.string.colour, "saturation", 128, 0, 0, 50, 128, 55, 131, 60, 134, 70, 153, 80, 166, 100, 192),
-        TINT(R.string.tint, "hue", 128, 0, 88, 50, 128, 100, 168);
+        CONTRAST(R.string.contrast, 100),
+        BRIGHTNESS(R.string.brightness, 100),
+        COLOUR(R.string.colour, 100),
+        TINT(R.string.tint, 100),
+        SHARPNESS(R.string.sharpness, 50),
+        SUPER_RESOLUTION(R.string.super_resolution, 3),
+        NOISE(R.string.noise, 3),
+        MPEG_NOISE(R.string.mpeg_noise, 3),
+        GRADATION(R.string.gradation, 3),
+        TEMPERATURE(R.string.temperature, 100),
+        GAMMA(R.string.gamma, 3);
 
         final int title;
-        final String file;
-        final int neutral;
-        private final int[] curve;
+        final int max;
 
-        Value(int title, String file, int neutral, int... curve) {
+        Value(int title, int max) {
             this.title = title;
-            this.file = file;
-            this.neutral = neutral;
-            this.curve = curve;
+            this.max = max;
         }
 
-        int forChip(int shown) {
-            int i = 2;
-            while (i < curve.length - 2 && curve[i] < shown) i += 2;
-            double part = (double) (shown - curve[i - 2]) / (curve[i] - curve[i - 2]);
-            return (int) Math.round(curve[i - 1] + part * (curve[i + 1] - curve[i - 1]));
+        /** Off, low, medium, high. */
+        boolean isStep() {
+            return max == 3 && this != GAMMA;
+        }
+
+        /** The chip gets -50 to 50. */
+        boolean hasMiddle() {
+            return this == TINT || this == TEMPERATURE;
         }
     }
 
-    /**
-     * In the order of R.array.picture_modes, with webOS's values. Its Filmmaker and Expert (dark) are the same as Cinema here,
-     * they only differ in things Android can't set yet.
-     */
+    /** In the order of R.array.picture_modes. webOS has no HDR for sports and other names for some, those get the closest one. */
     enum Mode {
-        STANDARD(95, 50, 55, 50),
-        VIVID(100, 50, 70, 50),
-        CINEMA(85, 50, 50, 50),
-        SPORTS(100, 50, 80, 50),
-        GAME(85, 50, 55, 50),
-        EXPERT(100, 50, 50, 50),
-        OWN(95, 50, 55, 50);
+        STANDARD(new int[] {95, 50, 55, 50, 25, 1, 1, 1, 1, 70, 2}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1}),
+        VIVID(new int[] {100, 50, 70, 50, 30, 2, 2, 2, 2, 100, 1}, new int[] {100, 50, 70, 50, 30, 2, 2, 2, 2, 100, 1}),
+        CINEMA(new int[] {85, 50, 50, 50, 10, 1, 1, 0, 0, 0, 1}, new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1}),
+        SPORTS(new int[] {100, 50, 80, 50, 35, 2, 1, 2, 2, 100, 1}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1}),
+        GAME(new int[] {85, 50, 55, 50, 10, 1, 0, 0, 0, 50, 1}, new int[] {100, 50, 55, 50, 10, 0, 0, 0, 0, 50, 1}),
+        FILMMAKER(new int[] {85, 50, 50, 50, 10, 0, 0, 0, 0, 0, 3}, new int[] {100, 50, 50, 50, 10, 0, 0, 0, 0, 0, 1}),
+        EXPERT(new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1}, new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1}),
+        EXPERT_DARK(new int[] {85, 50, 50, 50, 10, 1, 0, 0, 0, 0, 3}, new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1}),
+        OWN(new int[] {95, 50, 55, 50, 25, 1, 1, 1, 1, 70, 2}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1});
 
         final int[] usual;
+        final int[] usualHdr;
 
-        Mode(int... usual) {
+        Mode(int[] usual, int[] usualHdr) {
             this.usual = usual;
+            this.usualHdr = usualHdr;
         }
     }
 
@@ -82,58 +82,55 @@ final class Picture {
         return Mode.STANDARD;
     }
 
+    private static int within(Value value, int n) {
+        return Math.max(0, Math.min(value.max, n));
+    }
+
     static int get(Context context, Value value) {
         Mode mode = mode(context);
-        int shown = saved(context).getInt(key(mode, value), mode.usual[value.ordinal()]);
-        return Math.max(0, Math.min(100, shown));
+        return within(value, saved(context).getInt(key(mode, value), mode.usual[value.ordinal()]));
     }
 
-    static boolean set(Context context, Value value, int shown) {
-        int before = get(context, value);
+    static void set(Context context, Value value, int shown) {
         saved(context).edit().putInt(key(mode(context), value), shown).apply();
-        // the colour follows a low contrast
-        if (write(context, value) && (value != Value.CONTRAST || write(context, Value.COLOUR))) return true;
-        saved(context).edit().putInt(key(mode(context), value), before).apply();
-        return false;
+        send(context);
     }
 
-    static boolean choose(Context context, Mode mode) {
+    static void choose(Context context, Mode mode) {
         saved(context).edit().putString(KEY_MODE, mode.name()).apply();
-        return writeAll(context);
+        send(context);
     }
 
-    static boolean reset(Context context) {
+    static void reset(Context context) {
         SharedPreferences.Editor edit = saved(context).edit();
         for (Value v : Value.values()) edit.remove(key(mode(context), v));
         edit.apply();
-        return writeAll(context);
+        send(context);
     }
 
-    /** After a start of the TV. */
+    /** After a start of the TV: an update can bring other usual values. */
     static void restore(Context context) {
-        writeAll(context);
+        send(context);
     }
 
-    private static boolean writeAll(Context context) {
-        boolean ok = true;
-        for (Value v : Value.values()) ok &= write(context, v);
-        return ok;
+    /** HDR has its own usual values. What was changed by hand is changed there by the same amount. */
+    static String text(Context context) {
+        Mode mode = mode(context);
+        StringBuilder all = new StringBuilder();
+        for (int hdr = 0; hdr < 2; hdr++) {
+            for (Value v : Value.values()) {
+                int i = v.ordinal();
+                int n = get(context, v);
+                if (hdr == 1) n = within(v, mode.usualHdr[i] + n - mode.usual[i]);
+                if (v.hasMiddle()) n -= MIDDLE;
+                if (all.length() > 0) all.append(',');
+                all.append(n);
+            }
+        }
+        return all.toString();
     }
 
-    private static boolean write(Context context, Value value) {
-        int number = value.forChip(get(context, value));
-        // like webOS: a contrast under 512 takes the colour down with it
-        int contrast = Value.CONTRAST.forChip(get(context, Value.CONTRAST));
-        if (value == Value.COLOUR && contrast < Value.CONTRAST.neutral) {
-            number = number * contrast / Value.CONTRAST.neutral;
-        }
-        try {
-            Files.write(Paths.get(DIR + value.file),
-                    Integer.toString(number).getBytes(StandardCharsets.US_ASCII));
-            return true;
-        } catch (IOException e) {
-            Log.w(TAG, "setting " + value + " failed", e);
-            return false;
-        }
+    private static void send(Context context) {
+        context.getSystemService(AudioManager.class).setParameters("o20n_picture=" + text(context));
     }
 }
