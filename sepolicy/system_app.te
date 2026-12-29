@@ -7,3 +7,5 @@ allow system_app sysfs_o20n_picture:file w_file_perms;
 # what the power button does (tuning/)
 r_dir_file(system_app, sysfs_o20n_standby)
 allow system_app sysfs_o20n_standby:file w_file_perms;
+# inputs/ is told when a name is new (tuning/)
+get_prop(system_app, vendor_o20n_hdmi_name_prop)
