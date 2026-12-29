@@ -9,12 +9,9 @@ import android.os.Looper;
 final class Tidy {
     private static final int WAIT_MS = 90_000;    // the start is over by then
     private static final String[] DONE = {
-        "com.android.externalstorage",
         "com.android.keychain",
-        "com.android.managedprovisioning",
         "com.google.android.onetimeinitializer",
         "org.lineageos.tvcustomizer",
-        "org.o20n.magicremote",
         "org.protonaosp.deviceconfig",
     };
 

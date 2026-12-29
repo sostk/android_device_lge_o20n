@@ -49,6 +49,7 @@ public class SettingsActivity extends Activity implements InputManager.InputDevi
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Remote.startWithTv(this);    // settings from an older version
         mList = new LinearLayout(this);
         mList.setOrientation(LinearLayout.VERTICAL);
         mList.setPadding(dp(56), dp(40), dp(56), dp(32));

@@ -34,6 +34,10 @@ are thrown out and read again all the time, and the TV crawls. Against that:
 - **Programs that only help during the start** are closed 90 seconds after it (`tuning/`, `Tidy.java`). Android itself only did it when memory ran out:
   seven of them in the two seconds when a YouTube video began, and its picture stood still for four. That this was the reason is not proven.
 
+- **Fewer programs after the start**: in the first minute some 25 small programs started, each read from the USB drive, while the processor had nothing
+  to do and an app that was opened stood still for 20 seconds. `sysconfig/o20n-quiet-start.xml` lists the ones that have nothing to do on a TV. They still start
+  when something asks for them. The Magic Remote's settings only start with the TV if something was changed there.
+
 - **Few writes**: while a USB stick writes, everything that wants to read waits, sometimes for seconds. The logs of debug builds go to the stick every 2 to 5
   seconds only in the first 3 minutes, then every 15 to 60. A warning in LG's video driver wrote 3 MB of kernel log a minute while a video played, fixed in the kernel.
 

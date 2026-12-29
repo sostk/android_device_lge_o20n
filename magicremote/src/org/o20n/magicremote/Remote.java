@@ -1,7 +1,9 @@
 package org.o20n.magicremote;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.util.Log;
 
 import java.io.IOException;
@@ -64,6 +66,7 @@ final class Remote {
     static boolean set(Context context, Setting s, int choice) {
         if (!write(s, choice)) return false;
         saved(context).edit().putInt(s.name(), choice).apply();
+        startWithTv(context);
         return true;
     }
 
@@ -71,6 +74,7 @@ final class Remote {
         boolean ok = true;
         for (Setting s : Setting.values()) ok &= write(s, s.usual);
         saved(context).edit().clear().apply();
+        startWithTv(context);
         return ok;
     }
 
@@ -78,6 +82,15 @@ final class Remote {
     static void restore(Context context) {
         SharedPreferences saved = saved(context);
         for (Setting s : Setting.values()) if (saved.contains(s.name())) write(s, get(context, s));
+    }
+
+    /** BootReceiver is off until there is something to restore. Else this app would start with the TV for nothing. */
+    static void startWithTv(Context context) {
+        boolean needed = false;
+        for (Setting s : Setting.values()) needed |= saved(context).contains(s.name());
+        context.getPackageManager().setComponentEnabledSetting(new ComponentName(context, BootReceiver.class),
+                needed ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+                PackageManager.DONT_KILL_APP);
     }
 
     private static boolean write(Setting s, int choice) {

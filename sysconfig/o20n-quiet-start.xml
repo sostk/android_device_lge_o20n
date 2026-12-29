@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Every one of these started a whole program after each boot, for things this TV doesn't have or do: health data, on-device
-     advertising, work profiles, and keys from a security chip. The programs can still be started when something really asks for them. -->
+     advertising, work profiles, keys from a security chip, reminders of a calendar app, a file manager's list of drives,
+     memory dumps for developers, and a phone's buttons and gestures. The programs can still be started when something really asks for them. -->
 <config>
     <component-override package="com.android.healthconnect.controller">
         <component class="com.android.healthconnect.controller.safetycenter.SafetySourceBroadcastReceiver" enabled="false"/>
@@ -16,8 +17,24 @@
     </component-override>
     <component-override package="com.android.managedprovisioning">
         <component class="com.android.managedprovisioning.BootReminder" enabled="false"/>
+        <component class="com.android.managedprovisioning.ota.PreBootListener" enabled="false"/>
     </component-override>
     <component-override package="com.android.rkpdapp">
         <component class="com.android.rkpdapp.BootReceiver" enabled="false"/>
+    </component-override>
+    <component-override package="com.android.providers.calendar">
+        <component class="com.android.providers.calendar.CalendarReceiver" enabled="false"/>
+        <component class="com.android.providers.calendar.CalendarUpgradeReceiver" enabled="false"/>
+    </component-override>
+    <component-override package="com.android.externalstorage">
+        <component class="com.android.externalstorage.MountReceiver" enabled="false"/>
+    </component-override>
+    <component-override package="com.android.shell">
+        <component class="com.android.shell.HeapDumpReceiver" enabled="false"/>
+    </component-override>
+    <!-- also the usage statistics for LineageOS -->
+    <component-override package="org.lineageos.lineageparts">
+        <component class="org.lineageos.lineageparts.BootReceiver" enabled="false"/>
+        <component class="org.lineageos.lineageparts.lineagestats.ReportingServiceManager" enabled="false"/>
     </component-override>
 </config>
