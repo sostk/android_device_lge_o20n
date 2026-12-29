@@ -31,4 +31,7 @@ are thrown out and read again all the time, and the TV crawls. Against that:
     after an update.
   - Live TV: all of the app's own code is in the list, watching a channel can't be recorded in QEMU.
 
+- **Few writes**: while a USB stick writes, everything that wants to read waits, sometimes for seconds. The logs of debug builds go to the stick every 2 to 5
+  seconds only in the first 3 minutes, then every 15 to 60. A warning in LG's video driver wrote 3 MB of kernel log a minute while a video played, fixed in the kernel.
+
 What was closed and why: `logcat -s lowmemorykiller`.

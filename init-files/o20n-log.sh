@@ -5,9 +5,11 @@
 L=/mnt/vendor/boot/logs; mkdir -p $L
 rm -rf $L/start-3; mv $L/start-2 $L/start-3; mv $L/start-1 $L/start-2; mkdir $L/start-1; cd $L/start-1 || exit 1
 up() { read u rest < /proc/uptime; echo ${u%%.*}; }
+# how long to wait: $1 seconds in the first 3 minutes, then $2. Each write makes the reads of the apps wait, on a USB stick sometimes for seconds
+pause() { [ $(up) -lt 180 ] && echo $1 || echo $2; }
 keep() { fsync $1.new && mv $1.new $1 && fsync $1; }   # the old one stays until the new one is complete
 (while true; do /system/bin/logcat -b all -v threadtime -f android.txt -r 8192 -n 3; sleep 1; done) &
-(while true; do for f in android.txt*; do fsync $f; done; sleep 2; done) &
+(while true; do for f in android.txt*; do fsync $f; done; sleep $(pause 2 15); done) &
 [ "$(getprop ro.boot.o20n.shots)" = 1 ] && (
   n=0; while [ $n -lt 60 ]; do
     t=$(up); /system/bin/screencap -p shot.new 2>> shots.txt && [ -s shot.new ] && fsync shot.new && mv shot.new shot-$t.png && fsync shot-$t.png
@@ -21,8 +23,8 @@ keep() { fsync $1.new && mv $1.new $1 && fsync $1; }   # the old one stays until
   while [ $(up) -lt 48 ]; do sleep 1; done; echo 10 > $P 2>> measure.txt; say "GPU scheduler $(cat $P)"; log -t o20n "measure: GPU scheduler $(cat $P)"
   top -H -b -n 2 -d 5 -m 14 >> measure.txt 2>&1; fsync measure.txt
   while true; do sleep 20; say "cores $(cat /sys/devices/system/cpu/online)"; top -H -b -n 2 -d 5 -m 10 >> measure.txt 2>&1; fsync measure.txt; done ) &
-i=0; while true; do
+while true; do
   dmesg > kernel.txt.new; keep kernel.txt; getprop > settings.txt.new; keep settings.txt
   { up; ps -A -o PID,ETIME,TIME,RSS,NAME; cat /proc/meminfo; } > programs.txt.new; keep programs.txt
-  i=$((i + 1)); [ $i -lt 120 ] && sleep 5 || sleep 60
+  sleep $(pause 5 60)
 done
