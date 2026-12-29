@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Google's home screen: the rows right below the apps, as high as an app instead of 115dp. The row that is selected keeps its size -->
+    <dimen name="program_default_top_height_discover">70dp</dimen>
+</resources>

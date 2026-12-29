@@ -21,3 +21,13 @@ prebuilt_etc {
     sub_dir: "permissions",
     system_ext_specific: true,
 }
+
+// makes its row on Google's home screen as small as the apps above it
+runtime_resource_overlay {
+    name: "HomeRowOverlay",
+    certificate: "platform",
+    manifest: "overlay/AndroidManifest.xml",
+    resource_dirs: ["overlay/res"],
+    product_specific: true,
+    sdk_version: "current",
+}

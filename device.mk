@@ -101,7 +101,7 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += PictureSoundSettings
 
 # HDMI inputs, opened with the INPUT button
-PRODUCT_PACKAGES += HdmiInputs
+PRODUCT_PACKAGES += HdmiInputs HomeRowOverlay
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.hdmi.cec.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.hdmi.cec.xml
 
