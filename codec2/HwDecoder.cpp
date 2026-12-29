@@ -55,7 +55,7 @@ bool mpegRaster() {
 }  // namespace
 
 bool codecWanted(Codec c) {
-    if (c == Codec::DOLBY) return property_get_bool("ro.boot.o20n.direct_video", false) && property_get_bool("ro.boot.o20n.hdr", true) && property_get_bool("ro.boot.o20n.dolby_vision", false);
+    if (c == Codec::DOLBY) return property_get_bool("ro.boot.o20n.direct_video", false) && property_get_bool("ro.boot.o20n.hdr", true) && property_get_bool("ro.boot.o20n.dolby_vision", true);
     return !isMpeg(c) || mpegRaster() || property_get_bool("ro.boot.o20n.mpeg", false);
 }
 

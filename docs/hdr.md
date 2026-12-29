@@ -11,7 +11,7 @@ picture. The decoder reads what kind of HDR it is from the stream (`codec2/Colou
 
 ## Dolby Vision
 
-Dolby Vision from HDMI devices, off by default, `androidboot.o20n.dolby_vision=1` turns it on. The maths is LG's: `dolby/o20n-dolby.c` runs
+Dolby Vision from HDMI devices, tried on the TV with a Chromecast (low latency, 4K). `androidboot.o20n.dolby_vision=0` turns it off. The maths is LG's: `dolby/o20n-dolby.c` runs
 the library from webOS, which waits until `hwcomposer/Hdr.cpp` calls the picture a Dolby one and then writes the tables for the panel. It
 comes with webOS' C library and can only open the devices it needs. The picture mode is Cinema Home.
 Films in Android's apps: with `androidboot.o20n.direct_video=1` as well there is a decoder for `video/dolby-vision`, kinds 5 and 8 (one

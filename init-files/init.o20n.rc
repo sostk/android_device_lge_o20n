@@ -103,11 +103,11 @@ service o20n_tuner /vendor/bin/o20n-tuner
     disabled
     oneshot
 
-# Dolby Vision from HDMI devices, with LG's library. Off until it has been tried on the TV, see dolby/o20n-dolby.c
-on boot && property:ro.boot.o20n.dolby_vision=1
+# Dolby Vision from HDMI devices, with LG's library, see dolby/o20n-dolby.c. Off with androidboot.o20n.dolby_vision=0
+on boot
     start o20n_dolby
 
-service o20n_dolby /vendor/bin/o20n-dolby
+service o20n_dolby /vendor/bin/o20n-dolby ${ro.boot.o20n.dolby_vision:-1}
     user system
     group system graphics
     capabilities SYS_NICE

@@ -55,7 +55,7 @@ public:
     explicit Composer(framebuffer_device_t* fb)
         : HWC2OnFbAdapter(fb), mFb(fb), mPlane(fb->width, fb->height, mProtection, mColours), mInput(fb->width, fb->height, mProtection, mColours),
           mDirect(property_get_bool("ro.boot.o20n.direct_video", false)), mHdr(mDirect && property_get_bool("ro.boot.o20n.hdr", true)),
-          mDolby(mHdr && property_get_bool("ro.boot.o20n.dolby_vision", false)) {
+          mDolby(mHdr && property_get_bool("ro.boot.o20n.dolby_vision", true)) {
         mBase = hwc2_device::getFunction;
         hwc2_device::getFunction = function;
         mBaseCapabilities = hwc2_device::getCapabilities;

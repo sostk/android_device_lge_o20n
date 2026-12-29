@@ -42,7 +42,7 @@
             <Limit name="concurrent-instances" max="1" />
             <Feature name="adaptive-playback" />
         </MediaCodec>
-        <!-- only there with androidboot.o20n.dolby_vision=1 and direct_video=1 -->
+        <!-- only there with androidboot.o20n.direct_video=1 -->
         <MediaCodec name="c2.lge.dolby-vision.decoder" type="video/dolby-vision">
             <Limit name="size" min="64x64" max="3840x2160" />
             <Limit name="alignment" value="2x2" />

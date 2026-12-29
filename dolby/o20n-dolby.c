@@ -161,9 +161,10 @@ static int tell(unsigned id, void* data, unsigned size) {
     return r;
 }
 
-int main(void) {
+int main(int argc, char** argv) {
     static struct panel_file file = {0, PANEL_FILE};
     static struct mode bright = {1, 1};     // Cinema Home, what webOS starts with
+    if (argc > 1 && !strcmp(argv[1], "0")) return 0;    // switched off
     if (access(PANEL_FILE, R_OK)) {
         fprintf(stderr, "o20n-dolby: %s: %m\n", PANEL_FILE);
         return 1;

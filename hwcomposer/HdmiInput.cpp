@@ -171,7 +171,7 @@ HdmiInput::Size HdmiInput::signal() {
 Hdr::Picture HdmiInput::kind(const Size& s) {
     Hdr::Picture p;
     // these pictures look wrong without LG's library, so only when the devices were told that we take them (hdmi/)
-    static const bool dolby = property_get_bool("ro.boot.o20n.dolby_vision", false);
+    static const bool dolby = property_get_bool("ro.boot.o20n.dolby_vision", true);
     dolby_info v = {(uint32_t)chip_port(mPort), 0};
     if (dolby && control(mPorts, false, kDolby, &v) && v.type) {
         p.type = v.type == 3 ? Hdr::DOLBY_LL : Hdr::DOLBY;
