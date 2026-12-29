@@ -36,24 +36,20 @@ stay untouched: webOS starts the kernel with kexec, and switching the TV off and
 4. Build the kernel on its own with gcc for aarch64, the ROM build doesn't do it: LG's settings plus
    `arch/arm64/configs/o20n_android.config`, the target is `Image`.
 
-## Running
+## Installing and running
 
-The USB drive needs 16 GB or more. `usb/write-usb.sh` makes it on a PC, `new` erases the whole drive, `update` keeps apps and settings:
+Step by step: [docs/install.md](docs/install.md). In short, with a USB drive of 16 GB or more and a rooted TV:
 
-    sudo usb/write-usb.sh new /dev/sdX
+    sudo usb/write-usb.sh new /dev/sdX          # on the PC, ERASES the drive. "update" keeps apps and settings
+    usb/run-from-pc.sh <TV address> minutes=15  # with somebody next to the TV
 
 | Partition | What |
 |---|---|
-| `c1_boot` | FAT, webOS can read it: kernel, `ramdisk.img`, `start-android.sh`, `logs/` |
+| `c1_boot` | FAT, webOS can read it: kernel, `ramdisk.img`, `run.sh`, `start-android.sh`, `logs/` |
 | `c1_system`, `c1_vendor` | the ROM |
 | `c1_userdata` | apps and settings |
 
-Then as root on the TV, in the folder of `c1_boot`, with somebody next to the TV:
-
-    sh start-android.sh load && sh start-android.sh go AT-THE-TV
-
-It jumps from webOS into Android with kexec, passes the options below and refuses kernels that could write to the TV's flash. Debug builds keep the logs of the last 3 starts in `logs/`. They can contain
-serial numbers and Wi-Fi names, so look through them before sharing.
+`run.sh` jumps from webOS into Android with kexec and refuses kernels that could write to the TV's flash.
 
 ### Kernel command line
 
@@ -65,6 +61,7 @@ serial numbers and Wi-Fi names, so look through them before sharing.
 
 ## More
 
+- [Installing and running](docs/install.md)
 - [Screen and video](docs/screen-and-video.md)
 - [HDR and Dolby Vision](docs/hdr.md)
 - [Picture and sound](docs/picture-and-sound.md)

@@ -11,11 +11,13 @@ OUT=${OUT:-$TOP/out/target/product/o20n}; KERNEL=${KERNEL:-$TOP/../out-tv/arch/a
 TC=${TC:-/home/sostk/Desktop/firmware/lg-source/tc/root}
 MODE=${1:-}; D=${2:-}; { [ "$MODE" = new ] || [ "$MODE" = update ]; } && [ -n "$D" ] || { sed -n 2,7p "$0"; exit 1; }
 mt() { local t; t=$(command -v "$1" || true); if [ -n "$t" ]; then MTOOLS_SKIP_CHECK=1 "$@"; else MTOOLS_SKIP_CHECK=1 LD_LIBRARY_PATH=$TC/usr/lib/x86_64-linux-gnu "$TC/usr/bin/$1" "${@:2}"; fi; }
+for t in sgdisk mkfs.vfat mke2fs python3 lsblk cmp; do PATH=$PATH:/usr/sbin:/sbin command -v $t > /dev/null || die "$t is missing. Debian or Ubuntu: sudo apt install gdisk dosfstools e2fsprogs mtools"; done
+command -v mcopy > /dev/null || [ -x "$TC/usr/bin/mcopy" ] || die "mtools is missing. Debian or Ubuntu: sudo apt install mtools"
 BOOT_MB=256; SYS_MB=4096; VND_MB=1024; MIN=$((14 * 1000 * 1000 * 1000))
 
 # what gets written
 SYS=$OUT/system.img; VND=$OUT/vendor.img; RD=$OUT/ramdisk.img
-for f in "$SYS" "$VND" "$RD" "$KERNEL" "$KEXEC" "$HERE/start-android.sh"; do [ -s "$f" ] || die "missing: $f"; done
+for f in "$SYS" "$VND" "$RD" "$KERNEL" "$KEXEC" "$HERE/start-android.sh" "$HERE/run.sh"; do [ -s "$f" ] || die "missing: $f"; done
 grep -qa "flash protection: refused" "$KERNEL" || die "this kernel can write to the TV's flash: $KERNEL"
 for f in "$SYS" "$VND"; do
   [ "$(od -An -tx4 -N4 "$f" | tr -d ' ')" != ed26ff3a ] || die "$f is a sparse image, unpack it with simg2img first"
@@ -55,7 +57,8 @@ if [ "$MODE" = new ]; then
   # the old table goes first and the new one comes last, so the desktop doesn't open half-written partitions
   [ -b "$D" ] && { sgdisk -Z "$D" > /dev/null 2>&1 || true; }
 else dd if="$D" of="$B" bs=4M skip="$O1" count="$S1" iflag=skip_bytes,count_bytes conv=notrunc status=none; fi
-mt mcopy -o -i "$B" "$KERNEL" ::Image; mt mcopy -o -i "$B" "$RD" ::ramdisk.img; mt mcopy -o -i "$B" "$KEXEC" ::kexec; mt mcopy -o -i "$B" "$HERE/start-android.sh" ::start-android.sh
+mt mcopy -o -i "$B" "$KERNEL" ::Image; mt mcopy -o -i "$B" "$RD" ::ramdisk.img; mt mcopy -o -i "$B" "$KEXEC" ::kexec; mt mcopy -o -i "$B" "$HERE/start-android.sh" ::start-android.sh; mt mcopy -o -i "$B" "$HERE/run.sh" ::run.sh
+if [ -f "$OUT/options" ]; then mt mcopy -o -i "$B" "$OUT/options" ::options; else mt mdel -i "$B" ::options 2> /dev/null || true; fi
 (cd "$W" && cp -L "$KERNEL" Image && cp -L "$RD" ramdisk.img && cp -L "$KEXEC" kexec && md5sum Image ramdisk.img kexec > md5sums); mt mcopy -o -i "$B" "$W/md5sums" ::md5sums
 
 put "$B" "$O1" "kernel and start files"; put "$SYS" "$O2" system; put "$VND" "$O3" vendor
@@ -67,4 +70,4 @@ fi
 sync; [ -b "$D" ] && blockdev --flushbufs "$D"
 echo "checking"; same "$B" "$O1" "the boot partition"; same "$SYS" "$O2" system; same "$VND" "$O3" vendor
 [ -b "$D" ] && { partprobe "$D" 2>/dev/null || true; }
-echo "Done. On the TV, from the c1_boot partition: sh start-android.sh"
+echo "Done. On the TV, from the c1_boot partition: sh run.sh"
