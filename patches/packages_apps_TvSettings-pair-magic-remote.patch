@@ -1,0 +1,84 @@
+diff --git a/Settings/src/com/android/tv/settings/accessories/AddAccessoryActivity.java b/Settings/src/com/android/tv/settings/accessories/AddAccessoryActivity.java
+index 2de357b..6ae82b0 100644
+--- a/Settings/src/com/android/tv/settings/accessories/AddAccessoryActivity.java
++++ b/Settings/src/com/android/tv/settings/accessories/AddAccessoryActivity.java
+@@ -605,7 +605,7 @@ public class AddAccessoryActivity extends FragmentActivity
+         mBluetoothDevices.clear();
+         if (mNoInputMode) {
+             for (BluetoothDevice device : mBluetoothPairer.getAvailableDevices()) {
+-                if (mInputDeviceCriteria.isInputDevice(device.getBluetoothClass())) {
++                if (mInputDeviceCriteria.isInputDevice(device)) {
+                     mBluetoothDevices.add(device);
+                 }
+             }
+diff --git a/Settings/src/com/android/tv/settings/accessories/BluetoothDevicePairer.java b/Settings/src/com/android/tv/settings/accessories/BluetoothDevicePairer.java
+index 665806f..8d8ea8f 100644
+--- a/Settings/src/com/android/tv/settings/accessories/BluetoothDevicePairer.java
++++ b/Settings/src/com/android/tv/settings/accessories/BluetoothDevicePairer.java
+@@ -570,7 +570,7 @@ public class BluetoothDevicePairer {
+     private BluetoothDevice getAutoPairDevice() {
+         List<BluetoothDevice> inputDevices = new ArrayList<>();
+         for (BluetoothDevice device : mVisibleDevices) {
+-            if (mInputDeviceCriteria.isInputDevice(device.getBluetoothClass())) {
++            if (mInputDeviceCriteria.isInputDevice(device)) {
+                 inputDevices.add(device);
+             }
+         }
+@@ -708,7 +708,9 @@ public class BluetoothDevicePairer {
+     }
+ 
+     private BluetoothConnector getBluetoothConnector() {
+-        int majorDeviceClass = mTarget.getBluetoothClass().getMajorDeviceClass();
++        int majorDeviceClass = InputDeviceCriteria.isMagicRemote(mTarget)
++                ? BluetoothClass.Device.Major.PERIPHERAL
++                : mTarget.getBluetoothClass().getMajorDeviceClass();
+         switch (majorDeviceClass) {
+             case BluetoothClass.Device.Major.PERIPHERAL:
+                 return new BluetoothInputDeviceConnector(
+diff --git a/Settings/src/com/android/tv/settings/accessories/InputDeviceCriteria.java b/Settings/src/com/android/tv/settings/accessories/InputDeviceCriteria.java
+index 04b8e21..3afb3a7 100644
+--- a/Settings/src/com/android/tv/settings/accessories/InputDeviceCriteria.java
++++ b/Settings/src/com/android/tv/settings/accessories/InputDeviceCriteria.java
+@@ -17,6 +17,7 @@
+ package com.android.tv.settings.accessories;
+ 
+ import android.bluetooth.BluetoothClass;
++import android.bluetooth.BluetoothDevice;
+ 
+ import com.android.tv.settings.accessories.util.bluetooth.BluetoothDeviceCriteria;
+ 
+@@ -47,6 +48,21 @@ public class InputDeviceCriteria extends BluetoothDeviceCriteria {
+         return (acceptableDevicesMask & majorMinorClass) != 0;
+     }
+ 
++    @Override
++    public boolean isMatchingDevice(BluetoothDevice device) {
++        return isMagicRemote(device) || super.isMatchingDevice(device);
++    }
++
++    /** LG's Magic Remote doesn't say what it is while it can be paired, only its name does. */
++    public static boolean isMagicRemote(BluetoothDevice device) {
++        String name = device == null ? null : device.getName();
++        return name != null && name.startsWith("LGE MR");
++    }
++
++    public boolean isInputDevice(BluetoothDevice device) {
++        return isMagicRemote(device) || isInputDevice(device.getBluetoothClass());
++    }
++
+     public boolean isInputDevice(BluetoothClass bluetoothClass) {
+         return isMatchingMajorDeviceClass(bluetoothClass.getMajorDeviceClass()) &&
+                 isMatchingDeviceClass(bluetoothClass.getDeviceClass());
+diff --git a/Settings/src/com/android/tv/settings/accessories/util/bluetooth/BluetoothDeviceCriteria.java b/Settings/src/com/android/tv/settings/accessories/util/bluetooth/BluetoothDeviceCriteria.java
+index 2c8ccee..dab7585 100644
+--- a/Settings/src/com/android/tv/settings/accessories/util/bluetooth/BluetoothDeviceCriteria.java
++++ b/Settings/src/com/android/tv/settings/accessories/util/bluetooth/BluetoothDeviceCriteria.java
+@@ -45,7 +45,7 @@ public class BluetoothDeviceCriteria {
+         mAddressPattern = Pattern.compile(macAddressPattern, Pattern.CASE_INSENSITIVE);
+     }
+ 
+-    public final boolean isMatchingDevice(BluetoothDevice device) {
++    public boolean isMatchingDevice(BluetoothDevice device) {
+         if (device == null) {
+             return false;
+         }

@@ -3,6 +3,7 @@
 //
 #define LOG_TAG "hwcomposer.o20n"
 #include "HdmiInput.h"
+#include "../hdmi/sockets.h"
 
 #include <cutils/properties.h>
 #include <errno.h>
@@ -101,8 +102,8 @@ bool HdmiInput::show(int port, const hwc_rect_t& to) {
 }
 
 bool HdmiInput::start(int port) {
-    int input = port;
-    connect_info from = {kFromHdmi, uint8_t(port - 1), 0, kToDisplay};    // the window counts from 0
+    int input = chip_port(port);
+    connect_info from = {kFromHdmi, uint8_t(input - 1), 0, kToDisplay};    // the window counts from 0
     mPorts = open(kPorts, O_RDWR | O_CLOEXEC);
     mWindow = open(kWindow, O_RDWR | O_CLOEXEC);
     mPort = port;
@@ -135,7 +136,7 @@ void HdmiInput::hide() {
         close(mWindow);
     }
     if (mPorts >= 0) {
-        v4l2_control off = {kDisconnect, mPort};    // the port may save power again
+        v4l2_control off = {kDisconnect, chip_port(mPort)};    // the port may save power again
         if (ioctl(mPorts, VIDIOC_S_CTRL, &off)) ALOGE("HDMI %d off: %s", mPort, strerror(errno));
         close(mPorts);
     }
@@ -145,10 +146,10 @@ void HdmiInput::hide() {
 
 // {0, 0}: no picture comes in
 HdmiInput::Size HdmiInput::signal() {
-    connection_state c = {(uint32_t)mPort, 0};
+    connection_state c = {(uint32_t)chip_port(mPort), 0};
     if (!control(mPorts, false, kConnected, &c) || !c.state) return {0, 0};
     timing_info t = {};
-    t.port = mPort;
+    t.port = chip_port(mPort);
     if (!control(mPorts, false, kTiming, &t)) return {0, 0};
     const Size s = {t.active.w, t.active.h};
     return s.w >= 320 && s.w <= 4096 && s.h >= 200 && s.h <= 2304 ? s : Size{0, 0};
@@ -159,17 +160,17 @@ Hdr::Picture HdmiInput::kind(const Size& s) {
     Hdr::Picture p;
     // these pictures look wrong without LG's library, so only when the devices were told that we take them (hdmi/)
     static const bool dolby = property_get_bool("ro.boot.o20n.dolby_vision", false);
-    dolby_info v = {(uint32_t)mPort, 0};
+    dolby_info v = {(uint32_t)chip_port(mPort), 0};
     if (dolby && control(mPorts, false, kDolby, &v) && v.type) {
         p.type = v.type == 3 ? Hdr::DOLBY_LL : Hdr::DOLBY;
         return p;
     }
     drm_info d = {};
-    d.port = mPort;
+    d.port = chip_port(mPort);
     if (control(mPorts, false, kDrm, &d) && (d.eotf == 2 || d.eotf == 3)) p.type = d.eotf == 2 ? Hdr::HDR10 : Hdr::HLG;
     if (p.type == Hdr::HDR10) p.peak = Hdr::peak(d.maxMastering, d.maxContent);
     avi_info a = {};
-    a.port = mPort;
+    a.port = chip_port(mPort);
     if (!control(mPorts, false, kAvi, &a)) return p;
     if (a.colorimetry == 3 && (a.extendedColorimetry == 5 || a.extendedColorimetry == 6)) p.colours = 2;
     else if (a.colorimetry == 1) p.colours = 0;

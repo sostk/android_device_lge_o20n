@@ -18,6 +18,11 @@ public class PanelActivity extends RowsActivity {
 
     @Override
     void addRows() {
+        // first, so that the settings button and OK are enough: not every remote has an INPUT button
+        row(R.string.inputs, null, () -> {
+            startActivity(new Intent().setClassName("org.o20n.inputs", "org.o20n.inputs.InputActivity").putExtra("list", true));
+            finish();
+        });
         mPicture = row(R.string.picture, null, () -> startActivity(new Intent(this, PictureActivity.class)));
         mSound = row(R.string.sound, null, () -> startActivity(new Intent(this, SoundActivity.class)));
         mStandby = row(R.string.standby, null, () -> startActivity(new Intent(this, StandbyActivity.class)));

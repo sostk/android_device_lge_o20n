@@ -10,6 +10,7 @@ Changes to Android itself are in `patches/`, the name starts with the folder the
     cd frameworks/native && git apply ../../device/lge/o20n/patches/frameworks_native-pointer-follows-hand.patch
     cd packages/apps/TvSettings && git apply ../../../device/lge/o20n/patches/packages_apps_TvSettings-magic-remote.patch
     cd packages/apps/TvSettings && git apply ../../../device/lge/o20n/patches/packages_apps_TvSettings-picture-sound.patch
+    cd packages/apps/TvSettings && git apply ../../../device/lge/o20n/patches/packages_apps_TvSettings-pair-magic-remote.patch
     cd packages/apps/TV && git apply ../../../device/lge/o20n/patches/packages_apps_TV-code-list.patch
     cd packages/apps/TV && git apply ../../../device/lge/o20n/patches/packages_apps_TV-start-only-when-needed.patch
     cd packages/apps/TvSettings && git apply ../../../device/lge/o20n/patches/packages_apps_TvSettings-code-list.patch
@@ -17,5 +18,7 @@ Changes to Android itself are in `patches/`, the name starts with the folder the
     cd system/memory/lmkd && git apply ../../../device/lge/o20n/patches/system_memory_lmkd-old-kernel.patch
 
 `no-dropbox-loop` and `bootanimation-in-time` make the start shorter: no endless error loop before the error log service runs, and the boot animation leaves pictures out when it is late. The home screen waits for its end.
+
+`pair-magic-remote` shows the Magic Remote on the "Add accessory" page: it doesn't say what kind of device it is, only its name does.
 
 The three `code-list` patches point the build to `profiles/`, see [memory](memory.md).

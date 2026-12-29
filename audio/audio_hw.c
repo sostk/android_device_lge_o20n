@@ -32,6 +32,7 @@
 #include <system/audio.h>
 #include <tinyalsa/asoundlib.h>
 
+#include "../hdmi/sockets.h"
 #include "lgse.h"
 #include "tone.h"
 
@@ -50,7 +51,7 @@
 #define GAIN_0DB 0x800000
 #define FROM_DECODER 0x01
 #define DECODER 0
-#define DECODER_HDMI(port) (4 + (port)) /* ports count from 1 */
+#define DECODER_HDMI(port) (4 + (port)) /* the chip's ports, from 1 */
 #define FORMAT_PCM 0x01 /* the numbers of "Ahdmi Port AudioMode" are the same as those of "Adec Codec" */
 #define FORMAT_MPEG 0x20 /* after it come DTS, which the chip can't decode, and "no sound" */
 #define INPUT_KEY "o20n_input" /* from inputs/: HDMI port or 0, volume in hundredths of a dB below full or -1, soundbar's best format */
@@ -209,7 +210,7 @@ static int input_start(struct mixer* mixer, int port, int format, int volume, in
     int ret = 0;
     SET("Adec Open", DECODER);
     if (ret) return ret;
-    SET("Adec Connect", DECODER, DECODER_HDMI(port));
+    SET("Adec Connect", DECODER, DECODER_HDMI(chip_port(port)));
     SET("Adec Codec", DECODER, format);
     /* the volume first: nothing may be loud for a moment */
     if (!ret) ret = input_volume(mixer, volume);
@@ -246,7 +247,7 @@ static void input_look(struct o20n_audio* dev) {
     in->look_at = now_ns() + INPUT_LOOK_NS;
     if (!in->mixer) in->mixer = mixer_open(CARD);
     if (!in->mixer) return;
-    name[10] = '0' + in->port - 1;
+    name[10] = '0' + chip_port(in->port) - 1;
     format = get(in->mixer, name, 0);
     good = format >= FORMAT_PCM && format <= FORMAT_MPEG;
     if (in->on && (in->on != in->port || in->format != format || in->set_soundbar != in->soundbar || in->set_digital != dev->digital)) input_off(dev);

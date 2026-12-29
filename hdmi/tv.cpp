@@ -2,6 +2,7 @@
 #define LOG_TAG "o20n-hdmi"
 
 #include "tv.h"
+#include "sockets.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -132,7 +133,7 @@ bool Tv::writeEdids() {
     for (int port = 1; port <= kPorts; port++) {
         auto data = makeEdid(port, mDolby >> (port - 1) & 1, mHdr, mDolbyVision);
         struct v4l2_ext_hdmi_edid edid = {};
-        edid.port = port;
+        edid.port = chip_port(port);
         edid.size = V4L2_EXT_HDMI_EDID_SIZE_256;
         edid.pData = data.data();
         ok &= control(mPortsFd, true, V4L2_CID_EXT_HDMI_EDID, &edid, sizeof(edid));
@@ -149,7 +150,7 @@ bool Tv::startPorts() {
     /* first every EDID, then on: the kernel tells the devices to read it when a port goes on */
     bool ok = writeEdids();
     for (int port = 1; port <= kPorts; port++) {
-        struct v4l2_ext_hdmi_hpd hpd = {.port = uint32_t(port), .hpd_state = V4L2_EXT_HDMI_HPD_ENABLE};
+        struct v4l2_ext_hdmi_hpd hpd = {.port = uint32_t(chip_port(port)), .hpd_state = V4L2_EXT_HDMI_HPD_ENABLE};
         ok &= control(mPortsFd, true, V4L2_CID_EXT_HDMI_HPD, &hpd, sizeof(hpd));
     }
     return ok;
@@ -169,7 +170,7 @@ bool Tv::start() {
 bool Tv::connected(int port) {
     struct v4l2_ext_hdmi_connection_state s = {};
     if (port < 1 || port > kPorts) return false;
-    s.port = port;
+    s.port = chip_port(port);
     return control(mPortsFd, false, V4L2_CID_EXT_HDMI_CONNECTION_STATE, &s, sizeof(s)) && s.state;
 }
 
