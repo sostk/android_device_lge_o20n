@@ -51,6 +51,11 @@ final class Outputs {
             this.speaker = speaker;
         }
 
+        /** The TV's own speakers play, LG's sound engine works for them */
+        boolean ownSpeakers() {
+            return speaker && (local & SPEAKERS) != 0;
+        }
+
         boolean headphones() {
             return (local & HEADPHONES) != 0;
         }

@@ -77,6 +77,7 @@
     <string name="hdmi4">HDMI 4</string>
     <string name="bitstream">Bitstream</string>
     <string name="pcm">PCM</string>
+    <string name="speakers_only">TV speakers only  %1$s</string>
     <string name="sound_out">Sound Out</string>
     <string name="sound_out_hint">If the chosen device is not connected, the TV\'s speakers play.</string>
     <string name="wireless">Use Wireless Speaker</string>

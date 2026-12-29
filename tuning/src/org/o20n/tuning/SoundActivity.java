@@ -12,6 +12,7 @@ public class SoundActivity extends RowsActivity {
     private TextView mOutput;
     private TextView mDigital;
     private TextView mEarc;
+    private boolean mSpeaker;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -61,11 +62,18 @@ public class SoundActivity extends RowsActivity {
 
     @Override
     void show() {
-        mMode.setText(arrows(getResources().getStringArray(R.array.sound_modes)[Sound.mode(this).ordinal()]));
-        mOutput.setText(Outputs.get(this).title);
+        Outputs.Output output = Outputs.get(this);
+        // the others have their own modes or none, the sound engine is only for the speakers
+        mSpeaker = output.ownSpeakers();
+        mMode.setText(forSpeakers(arrows(getResources().getStringArray(R.array.sound_modes)[Sound.mode(this).ordinal()])));
+        mOutput.setText(output.title);
         mDigital.setText(arrows(getResources().getStringArray(R.array.digital_sound)[Outputs.digital(this)]));
         mEarc.setText(arrows(getString(Outputs.earc(this) ? R.string.on : R.string.off)));
-        mValues.forEach((v, view) -> view.setText(arrows(shown(v, Sound.get(this, v)))));
+        mValues.forEach((v, view) -> view.setText(v == Sound.Value.SURROUND ? forSpeakers(arrows(shown(v, Sound.get(this, v)))) : arrows(shown(v, Sound.get(this, v)))));
+    }
+
+    private String forSpeakers(String text) {
+        return mSpeaker ? text : getString(R.string.speakers_only, text);
     }
 
     private String shown(Sound.Value value, int n) {
