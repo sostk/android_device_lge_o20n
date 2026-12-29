@@ -48,7 +48,7 @@
     <string name="reset">Reset this picture mode</string>
 
     <string name="sound">Sound</string>
-    <string name="sound_hint">Every mode keeps its own bass to treble, every kind of output its own delay. Night mode makes quiet parts louder and loud parts quieter. Bluetooth gets the sound unchanged.</string>
+    <string name="sound_hint">The modes are the ones of webOS and work for the TV\'s speakers. Bass to treble come on top, every mode keeps its own; virtual surround works in Standard and My own. Bluetooth gets the sound unchanged.</string>
     <string name="sound_mode">Sound mode</string>
     <string-array name="sound_modes"><item>Standard</item><item>Cinema</item><item>Sports</item><item>Music</item><item>Game</item><item>Clear voice</item><item>My own</item></string-array>
     <string name="bass">Bass (100 Hz)</string>
@@ -60,7 +60,8 @@
     <string name="centre">Centre</string>
     <string name="left">Left %1$d</string>
     <string name="right">Right %1$d</string>
-    <string name="night">Night mode</string>
+    <string name="night">Auto volume</string>
+    <string name="surround">Virtual surround</string>
     <string name="off">Off</string>
     <string name="on">On</string>
     <string name="delay">Sound later than the picture</string>

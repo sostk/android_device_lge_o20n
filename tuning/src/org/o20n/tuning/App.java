@@ -12,16 +12,19 @@ public class App extends Application {
         super.onCreate();
         Standby.start(this);
         InputRow.start(this);
+        Volume volume = Volume.start(this);
         // also called once right away
         getSystemService(AudioManager.class).registerAudioDeviceCallback(new AudioDeviceCallback() {
             @Override
             public void onAudioDevicesAdded(AudioDeviceInfo[] devices) {
                 Outputs.route(App.this);
+                volume.outputChanged();
             }
 
             @Override
             public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) {
                 Outputs.route(App.this);
+                volume.outputChanged();
             }
         }, null);
     }

@@ -19,6 +19,7 @@ final class Sound {
         MIDDLE(R.string.middle, -10, 10, 1, true),
         HIGH(R.string.high, -10, 10, 1, true),
         TREBLE(R.string.treble, -10, 10, 1, true),
+        SURROUND(R.string.surround, 0, 1, 1, false),
         BALANCE(R.string.balance, -10, 10, 1, false),
         NIGHT(R.string.night, 0, 1, 1, false),
         DELAY(R.string.delay, 0, 300, 10, false);
@@ -41,21 +42,19 @@ final class Sound {
 
     /** In the order of R.array.sound_modes. */
     enum Mode {
-        STANDARD("standard", 0, 0, 0, 0, 0),
-        CINEMA("movie", 4, 1, 0, 2, 2),
-        SPORTS("sports", 2, 1, 1, 2, 1),
-        MUSIC("music", 3, 0, -1, 1, 3),
-        GAME("game", 2, 0, 0, 1, 1),
-        VOICE("news", -4, -1, 3, 4, 0),
-        OWN("standard", 0, 0, 0, 0, 0);
+        STANDARD("standard"),
+        CINEMA("movie"),
+        SPORTS("sports"),
+        MUSIC("music"),
+        GAME("game"),
+        VOICE("news"),
+        OWN("standard");
 
-        /** webOS's name of it, audio/lgse.h has LG's tables for the speakers. */
+        /** webOS's name of it. LG's tables for the speakers do it (audio/lgse.h); in webOS other outputs have no modes. */
         final String lg;
-        final int[] usual;
 
-        Mode(String lg, int... usual) {
+        Mode(String lg) {
             this.lg = lg;
-            this.usual = usual;
         }
     }
 
@@ -90,8 +89,7 @@ final class Sound {
     }
 
     static int get(Context context, Value value) {
-        int usual = value.ofMode ? mode(context).usual[value.ordinal()] : 0;
-        return Math.max(value.min, Math.min(value.max, saved(context).getInt(key(context, value), usual)));
+        return Math.max(value.min, Math.min(value.max, saved(context).getInt(key(context, value), 0)));
     }
 
     static void set(Context context, Value value, int n) {
@@ -112,11 +110,16 @@ final class Sound {
     }
 
     static void send(Context context) {
+        Mode mode = mode(context);
         StringJoiner all = new StringJoiner(",", "o20n_tone=", "");
-        for (Value v : Value.values()) all.add(Integer.toString(get(context, v)));
-        StringJoiner mode = new StringJoiner(",", "o20n_sound_mode=", "");
-        mode.add(mode(context).lg);
-        for (int band : mode(context).usual) mode.add(Integer.toString(band));
-        context.getSystemService(AudioManager.class).setParameters(mode + ";" + all);
+        // LG's part: virtual surround only in its standard mode, the equalizer only in "My own"
+        StringJoiner lg = new StringJoiner(",", "o20n_sound_mode=", "");
+        lg.add(mode.lg).add(Integer.toString(mode.lg.equals("standard") ? get(context, Value.SURROUND) : 0));
+        lg.add(Integer.toString(get(context, Value.NIGHT)));
+        for (Value v : Value.values()) {
+            if (v.ofMode) lg.add(Integer.toString(mode == Mode.OWN ? get(context, v) : 0));
+            if (v != Value.SURROUND) all.add(Integer.toString(get(context, v)));
+        }
+        context.getSystemService(AudioManager.class).setParameters(lg + ";" + all);
     }
 }

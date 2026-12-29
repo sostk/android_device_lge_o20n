@@ -122,8 +122,10 @@ final class Sound {
     private void send() {
         int stream = AudioManager.STREAM_MUSIC;
         int index = mManager.getStreamVolume(stream), volume = -1;
-        if (index > 0 && !mManager.isStreamMute(stream)) {
-            float db = mManager.getStreamVolumeDb(stream, index, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
+        // what Android does for this output itself: nothing for the TV's own (tuning/ tells the chip), silence until it is known
+        AudioDeviceInfo output = mSilence == null ? null : mSilence.getRoutedDevice();
+        if (index > 0 && output != null && !mManager.isStreamMute(stream)) {
+            float db = mManager.getStreamVolumeDb(stream, index, output.getType());
             volume = Math.max(0, Math.min(9600, Math.round(-db * 100)));
         }
         String now = "o20n_input=" + mPort + "," + (mPort == 0 ? "-1,0" : volume + "," + soundbar());

@@ -48,6 +48,8 @@ $(foreach a,AtvRemoteService TVLauncher TVRecommendations,\
     $(if $(wildcard vendor/gapps_tv/profiles/$(a).prof),,$(eval PRODUCT_DEXPREOPT_SPEED_APPS += $(a))))
 # LineageOS sets speed: Android would compile all of the system interface again when the TV is idle
 PRODUCT_PRODUCT_PROPERTIES += dalvik.vm.systemuicompilerfilter=speed-profile
+# The volume has the steps of webOS
+PRODUCT_PRODUCT_PROPERTIES += ro.config.media_vol_steps=100 ro.config.media_vol_default=10
 
 # Graphics: apps -> ANGLE (OpenGL ES) -> Vulkan. Vulkan is the Mali driver from the vendor tree. With
 # androidboot.hardware.vulkan=pastel on the kernel command line it is SwiftShader (drawn by the processor), for the emulator.
@@ -137,7 +139,7 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/audio/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
     frameworks/av/services/audiopolicy/config/r_submix_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/r_submix_audio_policy_configuration.xml \
     frameworks/av/services/audiopolicy/config/usb_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/usb_audio_policy_configuration.xml \
-    frameworks/av/services/audiopolicy/config/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
+    $(LOCAL_PATH)/audio/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
     frameworks/av/services/audiopolicy/config/default_volume_tables.xml:$(TARGET_COPY_OUT_VENDOR)/etc/default_volume_tables.xml \
     frameworks/av/media/libeffects/data/audio_effects.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_effects.xml \
     frameworks/native/data/etc/android.hardware.ethernet.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.ethernet.xml \

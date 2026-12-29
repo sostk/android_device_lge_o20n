@@ -24,7 +24,7 @@ public class SoundActivity extends RowsActivity {
         mOutput = row(R.string.sound_out, null, () -> startActivity(new Intent(this, OutputActivity.class)));
         for (Sound.Value v : Sound.Value.values()) {
             mValues.put(v, row(v.title, by -> step(v, by),
-                    v == Sound.Value.NIGHT ? () -> step(v, Sound.get(this, v) == 0 ? 1 : -1) : null));
+                    v == Sound.Value.NIGHT || v == Sound.Value.SURROUND ? () -> step(v, Sound.get(this, v) == 0 ? 1 : -1) : null));
         }
         mDigital = row(R.string.digital_sound, this::stepDigital, () -> stepDigital(1));
         mEarc = row(R.string.earc, by -> earc(by > 0), () -> earc(!Outputs.earc(this)));
@@ -73,6 +73,7 @@ public class SoundActivity extends RowsActivity {
             case BALANCE:
                 return n == 0 ? getString(R.string.centre) : getString(n < 0 ? R.string.left : R.string.right, Math.abs(n));
             case NIGHT:
+            case SURROUND:
                 return getString(n == 0 ? R.string.off : R.string.on);
             case DELAY:
                 return getString(R.string.ms, n);

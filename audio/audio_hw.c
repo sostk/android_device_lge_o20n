@@ -4,7 +4,8 @@
  * linux/alsa-ext/alsa-ext-sndout.h in the kernel source describes them.
  *
  * The sound of an HDMI input goes from the plug through the chip's own decoder to the same output, Android never has it: so
- * Android's volume comes extra (from inputs/) and tone.h does nothing to it. alsa-ext-adec.h describes those controls.
+ * tone.h does nothing to it, LG's sound modes and the volume of the TV's own outputs do. For a soundbar Android's volume comes
+ * extra (from inputs/). alsa-ext-adec.h describes those controls.
  *
  * The first sound takes about 3 seconds longer, the driver then loads the chip's firmware. When the path is ready, the
  * property vendor.o20n.sound tells init to switch the amplifiers on.
@@ -78,7 +79,10 @@
 #define TONE_PROPERTY "persist.vendor.o20n.tone"
 #define MODE_KEY "o20n_sound_mode" /* from tuning/, see lgse.h */
 #define MODE_PROPERTY "persist.vendor.o20n.sound_mode"
-#define LGSE_PROPERTY "persist.vendor.o20n.lgsound"
+#define LGSE_PROPERTY "persist.vendor.o20n.lgsound" /* 0: without LG's sound modes */
+#define VOLUME_KEY "o20n_volume" /* from tuning/, 0 to 100: Android leaves the volume of the TV's own outputs to the chip */
+#define VOLUME_PROPERTY "vendor.o20n.volume" /* for a restart of the sound service */
+#define VOLUME_START 10 /* webOS's */
 
 struct o20n_input {
     int port, volume, soundbar; /* wanted */
@@ -102,9 +106,12 @@ struct o20n_audio {
     pthread_mutex_t tone_lock; /* not the big one: a write holds that until there is room */
     struct tone_settings tone;
     struct lgse_mode mode; /* wanted, tone_lock too */
-    int less[TONE_BANDS]; /* tone_lock too: what LG's tables do already */
+    bool engine; /* tone_lock too: only the speakers play, LG's sound engine does the auto volume and its equalizer */
     bool lgse; /* switched on */
-    char lgse_loaded[sizeof(((struct lgse_mode*)0)->name)];
+    struct lgse_tables tables;
+    bool loaded; /* the chip has the tables of "now" */
+    uint8_t now[LGSE_CONTROLS][LGSE_BLOCK];
+    int volume; /* 0 to 100 */
 };
 
 struct o20n_out {
@@ -124,18 +131,20 @@ static int64_t now_ns(void) {
     return t.tv_sec * 1000000000LL + t.tv_nsec;
 }
 
-static int set(struct mixer* mixer, const char* name, const void* values, size_t count) {
-    struct mixer_ctl* ctl = mixer_get_ctl_by_name(mixer, name);
-    if (!ctl) {
-        ALOGE("no control \"%s\"", name);
-        return -ENODEV;
-    }
+static int set_control(struct mixer_ctl* ctl, const char* name, const void* values, size_t count) {
     if (mixer_ctl_set_array(ctl, values, count) >= 0) return 0;
     /* still open from before the sound service was restarted */
     if (errno == EALREADY) return 0;
     int err = errno ? -errno : -EIO;
     ALOGE("control \"%s\": %s", name, strerror(-err));
     return err;
+}
+
+static int set(struct mixer* mixer, const char* name, const void* values, size_t count) {
+    struct mixer_ctl* ctl = mixer_get_ctl_by_name(mixer, name);
+    if (ctl) return set_control(ctl, name, values, count);
+    ALOGE("no control \"%s\"", name);
+    return -ENODEV;
 }
 #define SET(name, ...) (ret = ret ? ret : set(mixer, name, (const long[]){__VA_ARGS__}, sizeof((const long[]){__VA_ARGS__}) / sizeof(long)))
 
@@ -181,9 +190,15 @@ static int each(struct mixer* mixer, const char* name, int outputs, int input, i
     return first;
 }
 
-static int headphones_gain(struct mixer* mixer, int db) {
+/* The volume of the TV's own outputs. The speakers get it in the sound engine, after everything else, like in webOS. */
+static int own_volume(struct o20n_audio* dev, struct mixer* mixer, int outputs) {
+    uint32_t gain = lgse_gain(&dev->tables, dev->volume);
+    const uint32_t speakers[2] = {gain, dev->volume};
+    double part = gain ? pow(10, (gain / 256.0 - LGSE_VOLUME_FULL / 256.0) / 20) : 0;
     int ret = 0;
-    SET("Gain Output", HEADPHONES, lround(GAIN_0DB * pow(10, db / -20.0)));
+    if (outputs & SPEAKERS) ret = set(mixer, "LGSE Var Fn009", speakers, sizeof(speakers));
+    if (outputs & OPTICAL) SET("Gain Output", OPTICAL, lround(GAIN_0DB * part));
+    if (outputs & HEADPHONES) SET("Gain Output", HEADPHONES, lround(GAIN_0DB * part * pow(10, dev->headphones_db / -20.0)));
     return ret;
 }
 
@@ -277,65 +292,56 @@ static struct mixer_ctl* control(struct mixer* mixer, const char* name, int n) {
     return NULL;
 }
 
-/* LG's tables for the mode, with the speakers muted. Nothing is sent unless every table has its control in the right size. */
-static int lgse_load(struct mixer* mixer, const char* mode) {
-    struct mixer_ctl* ctl[LGSE_ENTRIES];
-    struct lgse_entry* e = calloc(LGSE_ENTRIES, sizeof(*e));
-    char path[64];
-    int n, ret = 0;
+/* LG's tables for the mode, only what the chip doesn't have yet. Nothing is sent unless every table has its control in the
+ * right size. */
+static int lgse_load(struct o20n_audio* dev, struct mixer* mixer, const struct lgse_mode* mode) {
+    const struct lgse_tables* t = &dev->tables;
+    struct mixer_ctl* ctl[LGSE_CONTROLS];
+    uint8_t value[LGSE_BLOCK];
+    int ret = 0, sent = 0;
 
-    if (!e) return -ENOMEM;
-    snprintf(path, sizeof(path), "/vendor/etc/lgse/%s.txt", mode);
-    n = lgse_read(path, e);
-    if (n < 0) ret = -EINVAL;
-    for (int i = 0; i < n && !ret; i++) {
-        ctl[i] = control(mixer, e[i].name, e[i].block);
-        if (!ctl[i] || mixer_ctl_get_num_values(ctl[i]) != e[i].size) {
-            ALOGE("%s: \"%s\" block %d doesn't fit", path, e[i].name, e[i].block);
-            ret = -ENODEV;
-        }
+    for (int i = 0; i < t->controls; i++) {
+        ctl[i] = control(mixer, t->control[i].name, t->control[i].block);
+        if (ctl[i] && mixer_ctl_get_num_values(ctl[i]) == t->control[i].values) continue;
+        ALOGE("\"%s\" block %d doesn't fit", t->control[i].name, t->control[i].block);
+        return -ENODEV;
     }
-    if (!ret) SET("LGSE Mode", 3, 0, 0);
-    for (int i = 0; i < n && !ret; i++) {
-        if (mixer_ctl_set_array(ctl[i], e[i].data, e[i].size) < 0) {
-            ret = errno ? -errno : -EIO;
-            ALOGE("\"%s\" block %d: %s", e[i].name, e[i].block, strerror(-ret));
+    for (int i = 0; i < t->controls && !ret; i++) {
+        const struct lgse_control* c = &t->control[i];
+        lgse_value(t, mode, i, value);
+        if (dev->loaded && !memcmp(value, dev->now[i], lgse_size(c))) continue;
+        if (c->is_int) {
+            long numbers[LGSE_BLOCK / sizeof(int32_t)];
+            for (int n = 0; n < c->values; n++) numbers[n] = ((int32_t*)value)[n];
+            ret = set_control(ctl[i], c->name, numbers, c->values);
+        } else {
+            ret = set_control(ctl[i], c->name, value, c->values);
         }
+        if (!ret) memcpy(dev->now[i], value, lgse_size(c));
+        sent++;
     }
-    free(e);
-    if (ret) ALOGE("%s not loaded", path);
-    else ALOGI("LG's sound mode %s, %d blocks", mode, n);
+    dev->loaded = !ret;
+    if (ret) ALOGE("LG's sound mode %s not loaded", mode->name);
+    else if (sent) ALOGI("LG's sound mode %s, %d controls", mode->name, sent);
     return ret;
 }
 
-/* After the output or the mode changed; dev->output says what plays. If LG's tables fail, the app's bands do it. */
+/* After the output or the mode changed; dev->output says what plays. If LG's tables fail, tone.h does what it can. */
 static void sound_mode(struct o20n_audio* dev, struct mixer* mixer) {
     struct lgse_mode mode;
-    int less[TONE_BANDS] = {0}, ret = 0;
 
-    if (!dev->lgse) return;
     pthread_mutex_lock(&dev->tone_lock);
     mode = dev->mode;
     pthread_mutex_unlock(&dev->tone_lock);
-    if (dev->output & SPEAKERS && strcmp(mode.name, dev->lgse_loaded)) {
-        SET("Mute Output", SPEAKERS, 1);
-        if (!ret) ret = lgse_load(mixer, mode.name);
-        if (!ret) strcpy(dev->lgse_loaded, mode.name);
-        else dev->lgse = false; /* until the next start, not again with every sound */
-        ret = 0;
-        SET("Mute Output", SPEAKERS, 0);
-    }
-    /* together with optical or headphones, which have no sound engine, the bands stay */
-    if (dev->lgse && dev->output == SPEAKERS) memcpy(less, mode.usual, sizeof(less));
+    if (dev->lgse && dev->output & SPEAKERS && lgse_load(dev, mixer, &mode)) dev->lgse = false; /* until the next start */
     pthread_mutex_lock(&dev->tone_lock);
-    memcpy(dev->less, less, sizeof(less));
+    /* together with optical or headphones, which have no sound engine, tone.h does it for all */
+    dev->engine = dev->lgse && dev->output == SPEAKERS;
     pthread_mutex_unlock(&dev->tone_lock);
 }
 
 /* The chip must be running, that is, the ALSA device has been opened. */
 static int connect_output(struct o20n_audio* dev) {
-    /* What webOS sends at volume 10 of 100. Android turns the sound down from there. */
-    static const uint32_t volume[2] = {0x5c00, 10};
     int output = output_of(dev, dev->wanted), ret = 0;
     struct mixer* mixer;
 
@@ -369,8 +375,7 @@ static int connect_output(struct o20n_audio* dev) {
     SET("Gain Input", FROM_PCM, DEVICE, GAIN_0DB);
     for (int o = 1; o <= ARC; o <<= 1) {
         if (!(output & o)) continue;
-        if (o != HEADPHONES) SET("Gain Output", o, GAIN_0DB);
-        else if (!ret) ret = headphones_gain(mixer, dev->headphones_db);
+        SET("Gain Output", o, o == HEADPHONES || o == OPTICAL ? 0 : GAIN_0DB);
         SET("Sndout Open", o);
         SET("Sndout Connect", o, FROM_PCM, DEVICE);
     }
@@ -380,7 +385,12 @@ static int connect_output(struct o20n_audio* dev) {
         SET("Sndout EARC OnOff", dev->wanted == AUDIO_DEVICE_OUT_HDMI_EARC);
     }
     if (output & OPTICAL) SET("Sndout Optic LightOnOff", 1);
-    if (!ret && output & SPEAKERS) ret = set(mixer, "LGSE Var Fn009", volume, sizeof(volume));
+    if (!ret) {
+        dev->output = output;
+        sound_mode(dev, mixer);
+        ret = own_volume(dev, mixer, output);
+        dev->output = 0;
+    }
     for (int o = 1; o <= ARC; o <<= 1)
         if (output & o) SET("Mute Output", o, 0);
     if (ret) {
@@ -390,7 +400,6 @@ static int connect_output(struct o20n_audio* dev) {
 
     dev->connected = dev->wanted;
     dev->output = output;
-    sound_mode(dev, mixer);
     mixer_close(mixer);
     ALOGI("connected to%s%s%s%s", output & SPEAKERS ? " the speakers" : "", output & OPTICAL ? " optical" : "",
           output & HEADPHONES ? " the headphones" : "",
@@ -438,7 +447,12 @@ static int out_play(struct o20n_out* out, const int16_t* sound, size_t frames) {
 
     pthread_mutex_lock(&out->dev->tone_lock);
     wanted = out->dev->tone;
-    for (int i = 0; i < TONE_BANDS; i++) wanted.db[i] -= out->dev->less[i];
+    if (out->dev->engine) {
+        bool eq = false;
+        for (int i = 0; i < LGSE_BANDS; i++) eq |= out->dev->mode.eq[i] != 0;
+        if (eq) memset(wanted.db, 0, sizeof(wanted.db));
+        wanted.night = 0;
+    }
     pthread_mutex_unlock(&out->dev->tone_lock);
     if (memcmp(&wanted, &out->tone.now, sizeof(wanted))) tone_set(&out->tone, &wanted);
     while (frames) {
@@ -654,7 +668,7 @@ static void output_changed(struct o20n_audio* dev, int old_db) {
     if (dev->output & HEADPHONES && dev->headphones_db != old_db) {
         struct mixer* mixer = mixer_open(CARD);
         if (mixer) {
-            headphones_gain(mixer, dev->headphones_db);
+            own_volume(dev, mixer, HEADPHONES);
             mixer_close(mixer);
         }
     }
@@ -690,10 +704,13 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
             pthread_mutex_lock(&dev->tone_lock);
             dev->mode = mode;
             pthread_mutex_unlock(&dev->tone_lock);
-            if (dev->lgse && dev->out && dev->out->pcm && dev->output) {
+            if (dev->out && dev->out->pcm && dev->output) {
                 struct mixer* mixer = mixer_open(CARD);
                 if (mixer) {
+                    bool speakers = dev->lgse && dev->output & SPEAKERS;
+                    if (speakers) set(mixer, "Mute Output", (const long[]){SPEAKERS, 1}, 2);
                     sound_mode(dev, mixer);
+                    if (speakers) set(mixer, "Mute Output", (const long[]){SPEAKERS, 0}, 2);
                     mixer_close(mixer);
                 }
             }
@@ -701,6 +718,23 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
             property_set(MODE_PROPERTY, text);
         } else {
             ALOGE("wrong sound mode \"%s\"", text);
+            ret = -EINVAL;
+        }
+    }
+    if (str_parms_get_str(parms, VOLUME_KEY, text, sizeof(text)) >= 0) {
+        if (number_parse(text, LGSE_VOLUME_MAX, &n)) {
+            pthread_mutex_lock(&dev->lock);
+            dev->volume = n;
+            if (dev->out && dev->out->pcm && dev->output) {
+                struct mixer* mixer = mixer_open(CARD);
+                if (mixer) {
+                    own_volume(dev, mixer, dev->output);
+                    mixer_close(mixer);
+                }
+            }
+            pthread_mutex_unlock(&dev->lock);
+            property_set(VOLUME_PROPERTY, text);
+        } else {
             ret = -EINVAL;
         }
     }
@@ -771,6 +805,7 @@ static void adev_close_input_stream(struct audio_hw_device* device, struct audio
 static int adev_close(hw_device_t* device) {
     pthread_mutex_destroy(&((struct o20n_audio*)device)->lock);
     pthread_mutex_destroy(&((struct o20n_audio*)device)->tone_lock);
+    free(((struct o20n_audio*)device)->tables.file);
     free(device);
     return 0;
 }
@@ -809,7 +844,10 @@ static int adev_open(const hw_module_t* module, const char* name, hw_device_t** 
     pthread_mutex_init(&dev->tone_lock, NULL);
     if (property_get(TONE_PROPERTY, tone, "") > 0) tone_parse(tone, &dev->tone);
     if (property_get(MODE_PROPERTY, tone, "") <= 0 || !lgse_parse_mode(tone, &dev->mode)) strcpy(dev->mode.name, "standard");
-    dev->lgse = property_get_bool(LGSE_PROPERTY, false);
+    dev->lgse = lgse_read(LGSE_FILE, &dev->tables) && property_get_bool(LGSE_PROPERTY, true);
+    if (!dev->tables.file) ALOGW("no " LGSE_FILE);
+    dev->volume = VOLUME_START;
+    if (property_get(VOLUME_PROPERTY, tone, "") > 0) number_parse(tone, LGSE_VOLUME_MAX, &dev->volume);
     dev->local = SPEAKERS;
     dev->headphones_db = HEADPHONES_DB;
     if (property_get(OUTPUT_PROPERTY, tone, "") > 0) output_parse(tone, &dev->local, &dev->headphones_db);

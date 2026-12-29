@@ -9,6 +9,7 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (!Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(intent.getAction())) return;
         Picture.restore(context);
+        Sound.send(context);
         Tidy.later(context.getApplicationContext());
     }
 }
