@@ -120,8 +120,10 @@ service o20n_dolby /vendor/bin/o20n-dolby
     disabled
     oneshot
 
-# Copy protection of the HDMI inputs: the driver gets the TV's own keys, see hdcp/o20n-hdcp.c. Off with androidboot.o20n.hdcp=0
+# Copy protection of the HDMI inputs: the driver gets the TV's own keys, see hdcp/o20n-hdcp.c. Off with androidboot.o20n.hdcp=0,
+# only HDCP 1.4 with 1.4. LG's module does HDCP 2.x and has to be there before the keys
 on boot
+    exec u:r:vendor_modprobe:s0 root root -- /vendor/bin/insmod /vendor/lib/modules/linux_hld_module.ko
     start o20n_hdcp
 
 service o20n_hdcp /vendor/bin/o20n-hdcp load

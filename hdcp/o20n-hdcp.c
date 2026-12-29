@@ -232,15 +232,16 @@ static void reconnect(int fd) {
     }
 }
 
-// androidboot.o20n.hdcp=0 when Android is started: nothing happens here
-static int switchedOff(void) {
+// androidboot.o20n.hdcp= when Android is started. 0: nothing happens here, 1.4: only the old kind
+static int option(const char* value) {
     static char line[8192];
     const int fd = raw(CMDLINE, O_RDONLY);
     int n = 0, r;
     if (fd < 0) return 0;
     while (n < (int)sizeof(line) - 1 && (r = syscall(SYS_read, fd, line + n, sizeof(line) - 1 - n)) > 0) n += r;
     syscall(SYS_close, fd);
-    return strstr(line, "androidboot.o20n.hdcp=0") != NULL;
+    const char* at = strstr(line, "androidboot.o20n.hdcp=");
+    return at && !strncmp(at + 22, value, strlen(value));
 }
 
 int main(int count, char** args) {
@@ -251,12 +252,14 @@ int main(int count, char** args) {
     const int load = count == 2 && !strcmp(args[1], "load");
     int good = 0, fd = -1;
     if (!load && (count != 2 || strcmp(args[1], "check"))) return 2;
-    if (load && switchedOff()) return say("switched off"), 0;
+    if (load && option("0")) return say("switched off"), 0;
     if (load && (fd = raw(PORTS, O_RDWR)) < 0) {
         say("%s: %m", PORTS);
         return 1;
     }
-    for (int i = 0; i < 2; i++) {
+    // LG's linux_hld_module.ko must be in the kernel for 2.x, the driver starts it with the key
+    const int all = load && option("1.4") ? 1 : 2;
+    for (int i = 0; i < all; i++) {
         char name[20];
         strcpy(name, kinds[i].name);
         unsigned size = kinds[i].size;
@@ -275,6 +278,6 @@ int main(int count, char** args) {
         wipe(data, sizeof(data));
     }
     if (load && good) reconnect(fd);
-    say("%d of 2 %s", good, load ? "in the driver" : "there");
+    say("%d of %d %s", good, all, load ? "in the driver" : "there");
     return good ? 0 : 1;
 }
