@@ -1,1 +1,3 @@
 vendor_internal_prop(vendor_o20n_prop)
+# what is plugged into the HDMI sockets, for the inputs app
+vendor_restricted_prop(vendor_o20n_hdmi_name_prop)

@@ -4,6 +4,7 @@
 #include <linux/videodev2.h>
 
 #define V4L2_CID_USER_EXT_HDMI_BASE (V4L2_CID_USER_BASE + 0x5000)
+#define V4L2_CID_EXT_HDMI_SPD_INFO (V4L2_CID_USER_EXT_HDMI_BASE + 3)
 #define V4L2_CID_EXT_HDMI_EDID (V4L2_CID_USER_EXT_HDMI_BASE + 7)
 #define V4L2_CID_EXT_HDMI_CONNECTION_STATE (V4L2_CID_USER_EXT_HDMI_BASE + 8)
 #define V4L2_CID_EXT_HDMI_HPD (V4L2_CID_USER_EXT_HDMI_BASE + 9)
@@ -23,6 +24,19 @@ struct v4l2_ext_hdmi_edid {
         unsigned char* pData;
         unsigned long long sizer;
     };
+};
+
+#define V4L2_EXT_HDMI_SPD_IF_VENDOR_LEN 8
+#define V4L2_EXT_HDMI_SPD_IF_DESC_LEN 16
+struct v4l2_ext_hdmi_spd_info {
+    __u32 port;
+    unsigned char vendor_name[V4L2_EXT_HDMI_SPD_IF_VENDOR_LEN + 1];
+    unsigned char product_description[V4L2_EXT_HDMI_SPD_IF_DESC_LEN + 1];
+    unsigned char source_device_info;
+    __u32 packet_status;
+    struct {
+        unsigned char type, version, length, data_bytes[28];
+    } packet;
 };
 
 struct v4l2_ext_hdmi_connection_state {

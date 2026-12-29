@@ -278,6 +278,8 @@ static std::shared_ptr<T> add(o20n::Tv& tv) {
     return service;
 }
 
+static std::string nameProperty(int port) { return "vendor.o20n.hdmi_name." + std::to_string(port); }
+
 int main() {
     static o20n::Io io;
     static o20n::Tv tv(io);
@@ -285,6 +287,8 @@ int main() {
     /* Without the hardware the services still have to appear, Android waits for them. */
     tv.dolby([] { return property_get_int32("persist.vendor.o20n.hdmi_dolby", 0); }); /* from audio/audio_hw.c */
     tv.hdr(property_get_bool("ro.boot.o20n.hdr", true), property_get_bool("ro.boot.o20n.dolby_vision", false));
+    for (int port = 1; port <= o20n::kPorts; port++) property_set(nameProperty(port).c_str(), "");
+    tv.onName([](int port, const std::string& name) { property_set(nameProperty(port).c_str(), name.c_str()); }); /* for inputs/ */
     if (!tv.start()) ALOGE("HDMI works only in part");
     ABinderProcess_setThreadPoolMaxThreadCount(2);
     ABinderProcess_startThreadPool();

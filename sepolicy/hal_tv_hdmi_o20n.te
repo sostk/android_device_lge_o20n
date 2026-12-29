@@ -8,6 +8,7 @@ hal_server_domain(hal_tv_hdmi_o20n, hal_tv_hdmi_earc)
 hal_server_domain(hal_tv_hdmi_o20n, hal_tv_input)
 # "HDMI input audio format"
 get_prop(hal_tv_hdmi_o20n, vendor_o20n_prop)
+set_prop(hal_tv_hdmi_o20n, vendor_o20n_hdmi_name_prop)
 
 type o20n_hdmi_device, dev_type;
 allow hal_tv_hdmi_o20n o20n_hdmi_device:chr_file rw_file_perms;

@@ -22,6 +22,7 @@ namespace o20n {
 
 using Clock = std::chrono::steady_clock;
 /* The drivers have no events for the ports and eARC, LG's own programs look now and then too. */
+constexpr int kNameEvery = 6; /* checks */
 constexpr auto kCheckEvery = std::chrono::milliseconds(500);
 constexpr uint32_t kVendorLg = 0x00e091;
 
@@ -174,6 +175,23 @@ bool Tv::connected(int port) {
     return control(mPortsFd, false, V4L2_CID_EXT_HDMI_CONNECTION_STATE, &s, sizeof(s)) && s.state;
 }
 
+/* The "source product description" of HDMI: 8 letters for the maker, 16 for the product */
+std::string Tv::readName(int port) {
+    struct v4l2_ext_hdmi_spd_info s = {};
+    s.port = chip_port(port);
+    if (!control(mPortsFd, false, V4L2_CID_EXT_HDMI_SPD_INFO, &s, sizeof(s))) return "";
+    auto text = [](const unsigned char* from, size_t size) {
+        std::string t;
+        for (size_t i = 0; i < size && from[i]; i++)
+            if (from[i] >= ' ' && from[i] < 127) t += static_cast<char>(from[i]);
+        t.erase(0, t.find_first_not_of(' '));
+        t.erase(t.find_last_not_of(' ') + 1);
+        return t;
+    };
+    std::string product = text(s.product_description, V4L2_EXT_HDMI_SPD_IF_DESC_LEN);
+    return product.empty() ? text(s.vendor_name, V4L2_EXT_HDMI_SPD_IF_VENDOR_LEN) : product;
+}
+
 bool Tv::addLogicalAddress(int address) {
     struct cec_log_addrs a = {};
     if (mCec < 0 || address != CEC_LOG_ADDR_TV) return false;
@@ -302,6 +320,11 @@ void Tv::onCable(std::function<void(int, bool)> f) {
     mCable = std::move(f);
     mSeenCable = {};
 }
+void Tv::onName(std::function<void(int, const std::string&)> f) {
+    std::lock_guard<std::mutex> l(mLock);
+    mName = std::move(f);
+    mSeenName = {};
+}
 void Tv::onMessage(std::function<void(const uint8_t*, size_t)> f) {
     std::lock_guard<std::mutex> l(mLock);
     mMessage = std::move(f);
@@ -360,7 +383,8 @@ void Tv::check() {
     /* a device reads it when it is plugged in again */
     if (mPortsFd >= 0 && mDolbyWanted && mDolbyWanted() != mDolby) writeEdids();
     std::lock_guard<std::mutex> l(mLock);
-    for (int port = 1; port <= kPorts && (mHotplug || mCable); port++) {
+    bool names = mName && mChecks++ % kNameEvery == 0;
+    for (int port = 1; port <= kPorts && (mHotplug || mCable || mName); port++) {
         bool now = connected(port);
         if (mHotplug && now != mSeen[port]) {
             mSeen[port] = now;
@@ -369,6 +393,11 @@ void Tv::check() {
         if (mCable && now != mSeenCable[port]) {
             mSeenCable[port] = now;
             mCable(port, now);
+        }
+        /* it comes some time after the picture, and another device may be behind the same socket now */
+        if (names || (mName && !now && !mSeenName[port].empty())) {
+            std::string name = now ? readName(port) : "";
+            if (name != mSeenName[port]) mName(port, mSeenName[port] = name);
         }
     }
     if (!mEarcOn || !mEarcState) return;

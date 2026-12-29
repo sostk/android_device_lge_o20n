@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -64,6 +65,8 @@ class Tv {
     void dolby(std::function<int()> wanted); /* before start(): which ports may send Dolby sound, bit 0 is HDMI 1. Asked again all the time */
     void hdr(bool on, bool dolbyVision = false); /* before start(): may devices send HDR10 and HLG, and Dolby Vision? */
     void onCable(std::function<void(int port, bool connected)> f); /* the same for a second listener */
+    /* What the device calls itself in its picture signal ("PS5"), for those without CEC. "": unplugged, or it doesn't say */
+    void onName(std::function<void(int port, const std::string& name)> f);
     void onMessage(std::function<void(const uint8_t* message, size_t length)> f);
     void onEarc(std::function<void(Earc)> state, std::function<void(const std::vector<uint8_t>&)> capabilities);
 
@@ -71,6 +74,7 @@ class Tv {
     bool control(int fd, bool set, uint32_t id, void* data, uint32_t size);
     bool startCec();
     bool startPorts();
+    std::string readName(int port);
     bool readEarc(Earc* state, std::vector<uint8_t>* capabilities);
     void loop();
     void receive();
@@ -83,9 +87,12 @@ class Tv {
     std::mutex mLock; /* everything below */
     bool mCecOn = true, mWakeup = true, mSystemControl = true, mEarcOn = false;
     std::array<bool, kPorts + 1> mSeen{}, mSeenCable{};
+    std::array<std::string, kPorts + 1> mSeenName;
+    int mChecks = 0;
     Earc mSeenEarc = Earc::IDLE;
     std::vector<uint8_t> mSeenCapabilities;
     std::function<void(int, bool)> mHotplug, mCable;
+    std::function<void(int, const std::string&)> mName;
     std::function<int()> mDolbyWanted; /* only before the thread starts */
     int mDolby = 0;
     bool mHdr = false, mDolbyVision = false; /* only before the thread starts */

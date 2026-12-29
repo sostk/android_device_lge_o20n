@@ -1,2 +1,4 @@
 # the antenna socket (tv/): Android's TV input service opens the devices, the app uses them
 allow platform_app dvb_device:chr_file { read write getattr ioctl };
+# inputs/ shows them
+get_prop(platform_app, vendor_o20n_hdmi_name_prop)
