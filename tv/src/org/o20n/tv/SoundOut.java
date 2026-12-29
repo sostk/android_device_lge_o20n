@@ -97,7 +97,7 @@ final class SoundOut extends Thread {
     private void play(int n, int rate, long media, boolean unknown) throws InterruptedException {
         if (mTrack == null || rate != mRate) {
             if (unknown) return;
-            open(rate);
+            if (!open(rate)) return;
         }
         int from = 0;
         long off = media - mNext;
@@ -116,19 +116,28 @@ final class SoundOut extends Thread {
         write(mPcm, from, n - from);
     }
 
-    private void open(int rate) {
+    /** False while Android's sound service starts again: this packet is lost, the next one tries again. */
+    private boolean open(int rate) throws InterruptedException {
         if (mTrack != null) mTrack.release();
+        mTrack = null;
         AudioFormat format = new AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build();
         int least = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
-        mTrack = new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
-                .setAudioFormat(format).setBufferSizeInBytes(Math.max(2 * least, rate * 4 / 2)).build();
+        try {
+            mTrack = new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
+                    .setAudioFormat(format).setBufferSizeInBytes(Math.max(2 * least, rate * 4 / 2)).build();
+        } catch (UnsupportedOperationException e) {
+            Log.w(Tuner.TAG, "no sound yet", e);
+            Thread.sleep(500);
+            return false;
+        }
         mTrack.setVolume(mVolume);
         mRate = mSpeed = rate;
         mWritten = 0;
         mPieces.clear();
         mStarted = 0;
+        return true;
     }
 
     /** A new stretch of sound starts here, with some of it already waiting. */

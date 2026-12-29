@@ -10,6 +10,7 @@ import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
 import java.util.Objects;
 
@@ -18,7 +19,8 @@ import java.util.Objects;
  * plays something for Android, so there is silence from here. Android's volume doesn't reach that sound: it is sent along.
  */
 final class Sound {
-    private static final int LOOK_MS = 200;
+    private static final String TAG = "HdmiInputs";
+    private static final int LOOK_MS = 200, AGAIN_MS = 2000;
     private final AudioManager mManager;
     private final AudioFocusRequest mFocus;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
@@ -28,9 +30,11 @@ final class Sound {
     private final Runnable mLook = new Runnable() {
         @Override
         public void run() {
-            keepOnChip();
+            // while Android's sound service starts again there is no track: the picture goes on, the sound comes back later
+            boolean plays = play();
+            if (plays) keepOnChip();
             send();
-            mHandler.postDelayed(this, LOOK_MS);
+            mHandler.postDelayed(this, plays ? LOOK_MS : AGAIN_MS);
         }
     };
 
@@ -47,9 +51,15 @@ final class Sound {
 
     void start(int port) {
         mPort = port;
-        if (mSilence == null) {
-            mManager.requestAudioFocus(mFocus);    // the music of another app stops
-            byte[] second = new byte[48000 * 4];
+        if (mSilence == null) mManager.requestAudioFocus(mFocus);    // the music of another app stops
+        mHandler.removeCallbacks(mLook);
+        mLook.run();
+    }
+
+    private boolean play() {
+        if (mSilence != null) return true;
+        byte[] second = new byte[48000 * 4];
+        try {
             mSilence = new AudioTrack.Builder().setAudioAttributes(attributes())
                     .setAudioFormat(new AudioFormat.Builder().setSampleRate(48000)
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
@@ -57,9 +67,13 @@ final class Sound {
             mSilence.write(second, 0, second.length);
             mSilence.setLoopPoints(0, 48000, -1);
             mSilence.play();
+            return true;
+        } catch (UnsupportedOperationException | IllegalStateException e) {
+            Log.w(TAG, "no sound yet", e);
+            if (mSilence != null) mSilence.release();
+            mSilence = null;
+            return false;
         }
-        mHandler.removeCallbacks(mLook);
-        mLook.run();
     }
 
     void stop() {
