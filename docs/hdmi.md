@@ -11,8 +11,13 @@ soundbar gets of it: the best it knows (Auto), stereo (PCM) or what comes (Pass 
 
 The sockets are wired backwards: HDMI 1 on the back is port 4 of the chip (`hdmi/sockets.h`).
 
-There is no copy protection (HDCP): the keys belong to webOS and stay there. A device that insists on it, like a PlayStation 5 with
-"Enable HDCP" on, restarts its picture again and again, protected films don't play.
+Copy protection (HDCP): `hdcp/o20n-hdcp.c` runs once at start. LG's library takes the TV's own keys out of the TV's secure store and the
+program hands them to the HDMI driver, like webOS does. It opens that one partition only to read, and the keys are never saved or printed.
+HDCP 1.4 works. HDCP 2.x, which a PlayStation 5 wants with "Enable HDCP" on, needs a module of LG's that isn't loaded yet.
+`androidboot.o20n.hdcp=0` turns it off. LG's driver writes the key's public ID to the kernel log, so don't share such a log.
+
+The video window starts black and stays black until `V4L2_CID_BG_COLOR` 0 is sent to `/dev/video30`. The composer does that for HDMI and
+for decoded video once the first picture is in place.
 
 No picture seen on the TV yet: the kernel leaves its HDMI driver out until then,
 `lg1k.kdrv_skip=DEMOD_Init` on the command line loads it

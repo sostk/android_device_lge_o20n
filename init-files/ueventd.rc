@@ -27,3 +27,6 @@
 /dev/stpbt            0660  bluetooth  bluetooth
 # never let anything in Android open the TV's own flash
 /dev/block/mmcblk0*   0000  root    root
+# but one partition, to read: LG's store with the TV's HDMI keys, for hdcp/o20n-hdcp.c. The later line counts
+/dev/block/mmcblk0p19 0400  system  system
+/dev/se0              0600  system  system

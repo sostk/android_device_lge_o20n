@@ -1,0 +1,22 @@
+# hands the TV's own HDMI keys to the HDMI driver, see hdcp/o20n-hdcp.c. Nothing else may open the store or the secure world
+type o20n_hdcp, domain;
+type o20n_hdcp_exec, exec_type, vendor_file_type, file_type;
+type o20n_secure_device, dev_type;
+type o20n_keys_block_device, dev_type;
+type proc_o20n_partinfo, fs_type, proc_type;
+type proc_o20n_base, fs_type, proc_type;
+
+init_daemon_domain(o20n_hdcp)
+
+# the loader of webOS' C library
+allow { init o20n_hdcp } o20n_dolby_ld_exec:file { r_file_perms execute map };
+
+allow o20n_hdcp o20n_keys_block_device:blk_file r_file_perms;
+allow o20n_hdcp o20n_secure_device:chr_file rw_file_perms;
+allow o20n_hdcp o20n_hdmi_device:chr_file rw_file_perms;
+# memory for the secure world, /dev/hma
+allow o20n_hdcp video_device:chr_file rw_file_perms;
+allow o20n_hdcp { proc_o20n_partinfo proc_o20n_base proc_cmdline }:file r_file_perms;
+allow o20n_hdcp proc_o20n_base:dir r_dir_perms;
+userdebug_or_eng(`allow o20n_hdcp kmsg_debug_device:chr_file { open getattr write append ioctl };')
+neverallow { domain -o20n_hdcp -init -ueventd -vendor_init } { o20n_keys_block_device o20n_secure_device }:{ chr_file blk_file } { open read write };

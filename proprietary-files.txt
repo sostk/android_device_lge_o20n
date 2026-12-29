@@ -43,6 +43,9 @@ dolby/libpthread.so.0:vendor/lib/o20n-dolby/libpthread.so.0
 dolby/librpu_m.so:vendor/lib/o20n-dolby/librpu_m.so;MAKE_COPY_RULE_ONLY
 dolby/librt.so.1:vendor/lib/o20n-dolby/librt.so.1
 
+# The TV's own HDMI keys to the driver, hdcp/o20n-hdcp.c with the libraries above. Made with hdcp/build.sh
+hdcp/o20n-hdcp:vendor/bin/o20n-hdcp;MAKE_COPY_RULE_ONLY
+
 # Graphics
 malisx2/vulkan.o20n.so:vendor/lib64/hw/vulkan.o20n.so;FIX_SONAME
 

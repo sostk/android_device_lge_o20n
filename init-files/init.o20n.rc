@@ -120,6 +120,17 @@ service o20n_dolby /vendor/bin/o20n-dolby
     disabled
     oneshot
 
+# Copy protection of the HDMI inputs: the driver gets the TV's own keys, see hdcp/o20n-hdcp.c. Off with androidboot.o20n.hdcp=0
+on boot
+    start o20n_hdcp
+
+service o20n_hdcp /vendor/bin/o20n-hdcp load
+    user system
+    group system
+    stdio_to_kmsg
+    disabled
+    oneshot
+
 # the video decoder's own processor gets its program, without it the kernel tries again and again to restart it
 on post-fs-data
     exec_start o20n_fwload_vdec

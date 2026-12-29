@@ -7,3 +7,5 @@ genfscon sysfs /devices/platform/wfm                          u:object_r:sysfs_o
 genfscon proc /lg/pm/mp_enable                                u:object_r:proc_o20n_speed:s0
 genfscon proc /sys/vm/swappiness                              u:object_r:proc_o20n_speed:s0
 genfscon proc /sys/vm/min_free_kbytes                         u:object_r:proc_o20n_speed:s0
+genfscon proc /partinfo                                       u:object_r:proc_o20n_partinfo:s0
+genfscon proc /lg/base                                        u:object_r:proc_o20n_base:s0
