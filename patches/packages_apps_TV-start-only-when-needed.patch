@@ -123,10 +123,18 @@ index 475c17f..4b97eac 100644
  
      private void scheduleRecordingSoon(ScheduledRecording schedule) {
 diff --git a/src/com/android/tv/recommendation/ChannelPreviewUpdater.java b/src/com/android/tv/recommendation/ChannelPreviewUpdater.java
-index 61ebb2d..cf37c68 100644
+index 61ebb2d..6c3b64d 100644
 --- a/src/com/android/tv/recommendation/ChannelPreviewUpdater.java
 +++ b/src/com/android/tv/recommendation/ChannelPreviewUpdater.java
-@@ -128,6 +128,11 @@ public class ChannelPreviewUpdater {
+@@ -73,6 +73,7 @@ public class ChannelPreviewUpdater {
+     private final Recommender mRecommender;
+     private final PreviewDataManager mPreviewDataManager;
+     private JobService mJobService;
++    private boolean mStopAfterJob;
+     private JobParameters mJobParams;
+ 
+     private final ParentalControlSettings mParentalControlSettings;
+@@ -128,6 +129,11 @@ public class ChannelPreviewUpdater {
          }
      }
  
@@ -138,17 +146,37 @@ index 61ebb2d..cf37c68 100644
      /** Called when {@link ChannelPreviewUpdateService} is started. */
      void onStartJob(JobService service, JobParameters params) {
          if (DEBUG) Log.d(TAG, "onStartJob");
-@@ -230,6 +235,13 @@ public class ChannelPreviewUpdater {
+@@ -230,6 +236,17 @@ public class ChannelPreviewUpdater {
          long defaultPreviewChannelId =
                  mPreviewDataManager.getPreviewChannelId(
                          PreviewDataManager.TYPE_DEFAULT_PREVIEW_CHANNEL);
 +        // The app is started every 15 minutes for this row, so only while there is something in it.
 +        boolean hasRow = defaultPreviewChannelId != PreviewDataManager.INVALID_PREVIEW_CHANNEL_ID;
 +        if (programs.size() > (hasRow ? 0 : MIN_COUNT_TO_ADD_ROW)) {
++            mStopAfterJob = false;
 +            startRoutineService();
 +        } else if (mJobService == null) {
 +            stopRoutineService();
++        } else {
++            // To cancel the job now would end the app in the middle of it
++            mStopAfterJob = true;
 +        }
          if (defaultPreviewChannelId == PreviewDataManager.INVALID_PREVIEW_CHANNEL_ID) {
              // Only create if there is enough programs
              if (programs.size() > MIN_COUNT_TO_ADD_ROW) {
+@@ -258,6 +275,7 @@ public class ChannelPreviewUpdater {
+                                     + " programs");
+                 }
+                 mJobService.jobFinished(mJobParams, false);
++                if (mStopAfterJob) stopRoutineService();
+                 mJobService = null;
+                 mJobParams = null;
+             }
+@@ -294,6 +312,7 @@ public class ChannelPreviewUpdater {
+                         if (mJobService != null && mJobParams != null) {
+                             if (DEBUG) Log.d(TAG, "UpdateAsyncTask.onPostExecute with JobService");
+                             mJobService.jobFinished(mJobParams, false);
++                            if (mStopAfterJob) stopRoutineService();
+                             mJobService = null;
+                             mJobParams = null;
+                         } else {
