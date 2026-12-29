@@ -49,4 +49,9 @@ BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy_system_ext
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 
+# The robot kicks webOS away. The build doesn't notice a changed file: delete out/soong/.intermediates/vendor/lineage/bootanimation after a change
+ifneq ($(wildcard vendor/lge/o20n/bootanimation/bootanimation.zip),)
+TARGET_BOOTANIMATION := vendor/lge/o20n/bootanimation/bootanimation.zip
+endif
+
 include vendor/lge/o20n/BoardConfigVendor.mk
