@@ -20,6 +20,7 @@
 namespace {
 constexpr char kPorts[] = "/dev/video12", kWindow[] = "/dev/video30";
 constexpr int kPanelWidth = 3840, kPanelHeight = 2160;
+constexpr uint32_t kBlack = V4L2_CID_BG_COLOR;    // 1: the window is black, 0: it shows its picture
 constexpr auto kLookEvery = std::chrono::milliseconds(250);
 
 // LG's additions to V4L2, linux/v4l2-ext/videodev2-ext.h
@@ -109,7 +110,7 @@ bool HdmiInput::start(int port) {
     mPort = port;
     if (mPorts < 0 || mWindow < 0 || ioctl(mPorts, VIDIOC_S_INPUT, &input)) {
         ALOGE("HDMI %d: %s", port, strerror(errno));
-    } else if (control(mWindow, true, kConnectInfo, &from)) {
+    } else if (mute(true); control(mWindow, true, kConnectInfo, &from)) {
         ALOGI("HDMI %d on the screen", port);
         mStop = false;
         mTo = {};
@@ -130,6 +131,7 @@ void HdmiInput::hide() {
         mThread.join();
     }
     if (mWindow >= 0) {
+        mute(true);
         connect_info nothing = {kFromNothing, 0, 0, kToNothing};
         control(mWindow, true, kConnectInfo, &nothing);
         mHdr.set(mWindow, {});  // for whatever is shown there next
@@ -142,6 +144,13 @@ void HdmiInput::hide() {
     }
     mPorts = mWindow = -1;
     mPort = 0;
+}
+
+// The window starts black (the kernel says scaler_local_mute ON, 777) and stays so until it is told. Like webOS: black while an
+// input is connected or its picture changes, and when nothing is shown
+void HdmiInput::mute(bool on) {
+    v4l2_control c = {kBlack, on};
+    if (ioctl(mWindow, VIDIOC_S_CTRL, &c)) ALOGE("HDMI %d, black %d: %s", mPort, on, strerror(errno));
 }
 
 // {0, 0}: no picture comes in
@@ -192,7 +201,7 @@ void HdmiInput::follow() {
     Rect at = {};
     Shape as;
     Hdr::Picture kindSeen, kindSet;
-    bool told = false;
+    bool told = false, black = true;
     std::unique_lock<std::mutex> l(mLock);
     while (!mStop) {
         const Rect to = mTo;
@@ -208,6 +217,15 @@ void HdmiInput::follow() {
             told = true;
         }
         kindSeen = what;
+        const bool steady = now.w && now == placed && what == kindSet;    // since the last look
+        if (black && steady) {    // webOS waits 60 to 330 ms
+            mute(false);
+            black = false;
+            ALOGI("HDMI %d: shown", mPort);
+        } else if (!black && (!now.w || !(now == placed))) {
+            mute(true);
+            black = true;
+        }
         // twice the same: while a device changes its picture, the numbers can be half old, half new
         if (now.w && now == seen && to.w && (!(now == placed) || !(to == at) || !(shape == as)) && place(now, to, shape)) {
             placed = now;

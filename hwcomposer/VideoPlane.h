@@ -25,12 +25,14 @@ private:
         bool operator==(const Rect&) const = default;
     };
     bool open(bool dolby);
+    void setBlack(bool on);
     void setColours(const VideoColours& c);
     void setRate(const VideoTicket& t);
     bool setWindow(const Rect& in, int width, int height, const Rect& out);
 
     const int mScreenWidth, mScreenHeight;
     int mVo = -1, mWindow = -1;
+    bool mBlack = true;      // the window doesn't show its picture
     uint64_t mNumber = 0;    // the one that is shown, 0: none
     int mWidth = 0, mHeight = 0, mStride = 0;
     Rect mIn = {}, mOut = {};

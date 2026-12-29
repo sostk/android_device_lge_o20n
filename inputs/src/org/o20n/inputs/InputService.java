@@ -43,8 +43,9 @@ public class InputService extends TvInputService {
 
     @Override
     public Session onCreateSession(String inputId) {
-        Integer device = mDevices.get(inputId);
-        return device == null ? null : new HdmiSession(this, inputId, device);
+        // Android gives the numbers only once. When this app was started again, mDevices is empty, but the id has the number
+        int at = inputId.lastIndexOf("/HW");
+        return at < 0 ? null : new HdmiSession(this, inputId, Integer.parseInt(inputId.substring(at + 3)));
     }
 
     private static final class HdmiSession extends Session {

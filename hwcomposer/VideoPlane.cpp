@@ -70,7 +70,7 @@ bool VideoPlane::open(bool dolby) {
     vo_output_port port = {kWindowPort, 1};
     if (mVo < 0 || mWindow < 0) {
         ALOGE("/dev/vo or %s: %s", kWindowDevice, strerror(errno));
-    } else if (setWindowControl(mWindow, kVscConnectInfo, vsc_connect_info{kFromDecoder, 0, 0, kToDisplay}) &&
+    } else if (setBlack(true); setWindowControl(mWindow, kVscConnectInfo, vsc_connect_info{kFromDecoder, 0, 0, kToDisplay}) &&
                CALL(mVo, VO_SET_DE_ID, 0) >= 0 && CALL(mVo, VO_SET_OUTPUT_PORT, &port) >= 0 && CALL(mVo, VO_SET_FREERUN, 1) >= 0 &&
                (!dolby || CALL(mVo, VO_ADD_FLAGS, kVoDolby) >= 0)) {
         mDolby = dolby;
@@ -90,6 +90,7 @@ void VideoPlane::hide() {
         ::close(mVo);
     }
     if (mWindow >= 0) {
+        setBlack(true);
         setWindowControl(mWindow, kVscConnectInfo, vsc_connect_info{kFromNothing, 0, 0, kToNothing});
         setColours({0, 1, 0, 0});    // for whatever is shown there next
         ::close(mWindow);
@@ -98,6 +99,12 @@ void VideoPlane::hide() {
     mNumber = 0;
     mWidth = mHeight = mStride = 0;
     mIn = mOut = {};
+}
+
+// The window starts black and stays so until it is told, see HdmiInput::mute()
+void VideoPlane::setBlack(bool on) {
+    v4l2_control c = {V4L2_CID_BG_COLOR, on};
+    if (CALL(mWindow, VIDIOC_S_CTRL, &c) >= 0) mBlack = on;
 }
 
 // Normal pictures come out right without a word, so only when HDR starts, changes or ends
@@ -195,6 +202,7 @@ bool VideoPlane::show(const VideoTicket& t, const hwc_frect_t& from, const hwc_r
         if (CALL(mVo, VO_WRITE_PICTURE, &p) < 0) return false;
         // the display holds the first one back until another one comes, that may be the same
         if (!mNumber || newSize) CALL(mVo, VO_WRITE_PICTURE, &p);
+        if (mBlack) setBlack(false);
         mNumber = t.number;
     }
     return true;

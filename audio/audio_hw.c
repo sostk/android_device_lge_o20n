@@ -526,6 +526,14 @@ static int out_set_format(struct audio_stream* stream, audio_format_t format) {
 }
 static int out_dump(const struct audio_stream* stream, int fd) { return 0; }
 /* Android moves the sound to another output */
+static void out_route(struct o20n_out* out, audio_devices_t device) {
+    out->dev->wanted = device;
+    /* in standby the next sound does it; after an error the sound tries again by itself */
+    if (out->pcm && connect_output(out->dev)) {
+        out_stop(out);
+        out->retry_at = now_ns() + RETRY_SECONDS * 1000000000LL;
+    }
+}
 static int out_set_parameters(struct audio_stream* stream, const char* kvpairs) {
     struct o20n_out* out = (struct o20n_out*)stream;
     struct str_parms* parms = str_parms_create_str(kvpairs);
@@ -534,12 +542,7 @@ static int out_set_parameters(struct audio_stream* stream, const char* kvpairs) 
     if (!parms) return -ENOMEM;
     if (str_parms_get_int(parms, AUDIO_PARAMETER_STREAM_ROUTING, &device) >= 0 && device) {
         pthread_mutex_lock(&out->dev->lock);
-        out->dev->wanted = (audio_devices_t)device;
-        /* in standby the next sound does it; after an error the sound tries again by itself */
-        if (out->pcm && connect_output(out->dev)) {
-            out_stop(out);
-            out->retry_at = now_ns() + RETRY_SECONDS * 1000000000LL;
-        }
+        out_route(out, (audio_devices_t)device);
         pthread_mutex_unlock(&out->dev->lock);
     }
     str_parms_destroy(parms);
@@ -766,6 +769,29 @@ static int adev_close(hw_device_t* device) {
     return 0;
 }
 
+/* Newer Android moves the sound with these. Without them it refuses eARC: its number has more than one bit */
+static int adev_create_audio_patch(struct audio_hw_device* device, unsigned int num_sources, const struct audio_port_config* sources,
+                                   unsigned int num_sinks, const struct audio_port_config* sinks, audio_patch_handle_t* handle) {
+    struct o20n_audio* dev = (struct o20n_audio*)device;
+    audio_devices_t to = AUDIO_DEVICE_NONE;
+
+    if (!sources || !sinks || !handle || num_sources != 1 || !num_sinks || sources[0].type != AUDIO_PORT_TYPE_MIX) return -EINVAL;
+    for (unsigned int i = 0; i < num_sinks; i++) {
+        if (sinks[i].type != AUDIO_PORT_TYPE_DEVICE) return -EINVAL;
+        /* a soundbar wins, output_of() can't do it together with the TV's own outputs */
+        if (to != AUDIO_DEVICE_OUT_HDMI_ARC && to != AUDIO_DEVICE_OUT_HDMI_EARC) to = sinks[i].ext.device.type;
+    }
+    if (to == AUDIO_DEVICE_NONE) return -EINVAL;
+    pthread_mutex_lock(&dev->lock);
+    if (dev->out) out_route(dev->out, to);
+    pthread_mutex_unlock(&dev->lock);
+    if (*handle == AUDIO_PATCH_HANDLE_NONE) *handle = 1; /* there is only this one sound */
+    return 0;
+}
+static int adev_release_audio_patch(struct audio_hw_device* device, audio_patch_handle_t handle) { return 0; }
+static int adev_get_audio_port(struct audio_hw_device* device, struct audio_port* port) { return -ENOSYS; }
+static int adev_set_audio_port_config(struct audio_hw_device* device, const struct audio_port_config* config) { return -ENOSYS; }
+
 static int adev_open(const hw_module_t* module, const char* name, hw_device_t** device) {
     struct o20n_audio* dev;
     char tone[PROPERTY_VALUE_MAX];
@@ -783,7 +809,7 @@ static int adev_open(const hw_module_t* module, const char* name, hw_device_t** 
     if (property_get(OUTPUT_PROPERTY, tone, "") > 0) output_parse(tone, &dev->local, &dev->headphones_db);
     if (property_get(DIGITAL_PROPERTY, tone, "") > 0) number_parse(tone, DIGITAL_THROUGH, &dev->digital);
     dev->device.common.tag = HARDWARE_DEVICE_TAG;
-    dev->device.common.version = AUDIO_DEVICE_API_VERSION_2_0;
+    dev->device.common.version = AUDIO_DEVICE_API_VERSION_3_0;
     dev->device.common.module = (struct hw_module_t*)module;
     dev->device.common.close = adev_close;
     dev->device.init_check = adev_init_check;
@@ -803,6 +829,10 @@ static int adev_open(const hw_module_t* module, const char* name, hw_device_t** 
     dev->device.open_input_stream = adev_open_input_stream;
     dev->device.close_input_stream = adev_close_input_stream;
     dev->device.dump = adev_dump;
+    dev->device.create_audio_patch = adev_create_audio_patch;
+    dev->device.release_audio_patch = adev_release_audio_patch;
+    dev->device.get_audio_port = adev_get_audio_port;
+    dev->device.set_audio_port_config = adev_set_audio_port_config;
     *device = &dev->device.common;
     return 0;
 }

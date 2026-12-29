@@ -37,6 +37,7 @@ private:
     void follow();
     Size signal();
     Hdr::Picture kind(const Size& s);
+    void mute(bool on);
     bool place(const Size& s, const Rect& to, const Shape& shape);
 
     const int mScreenWidth, mScreenHeight;
