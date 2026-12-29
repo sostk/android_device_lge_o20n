@@ -24,7 +24,8 @@ final class Picture {
         MPEG_NOISE(R.string.mpeg_noise, 3),
         GRADATION(R.string.gradation, 3),
         TEMPERATURE(R.string.temperature, 100),
-        GAMMA(R.string.gamma, 3);
+        GAMMA(R.string.gamma, 3),
+        LIGHT(R.string.light, 100);
 
         final int title;
         final int max;
@@ -47,15 +48,15 @@ final class Picture {
 
     /** In the order of R.array.picture_modes. webOS has no HDR for sports and other names for some, those get the closest one. */
     enum Mode {
-        STANDARD(new int[] {95, 50, 55, 50, 25, 1, 1, 1, 1, 70, 2}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1}),
-        VIVID(new int[] {100, 50, 70, 50, 30, 2, 2, 2, 2, 100, 1}, new int[] {100, 50, 70, 50, 30, 2, 2, 2, 2, 100, 1}),
-        CINEMA(new int[] {85, 50, 50, 50, 10, 1, 1, 0, 0, 0, 1}, new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1}),
-        SPORTS(new int[] {100, 50, 80, 50, 35, 2, 1, 2, 2, 100, 1}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1}),
-        GAME(new int[] {85, 50, 55, 50, 10, 1, 0, 0, 0, 50, 1}, new int[] {100, 50, 55, 50, 10, 0, 0, 0, 0, 50, 1}),
-        FILMMAKER(new int[] {85, 50, 50, 50, 10, 0, 0, 0, 0, 0, 3}, new int[] {100, 50, 50, 50, 10, 0, 0, 0, 0, 0, 1}),
-        EXPERT(new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1}, new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1}),
-        EXPERT_DARK(new int[] {85, 50, 50, 50, 10, 1, 0, 0, 0, 0, 3}, new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1}),
-        OWN(new int[] {95, 50, 55, 50, 25, 1, 1, 1, 1, 70, 2}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1});
+        STANDARD(new int[] {95, 50, 55, 50, 25, 1, 1, 1, 1, 70, 2, 80}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1, 100}),
+        VIVID(new int[] {100, 50, 70, 50, 30, 2, 2, 2, 2, 100, 1, 100}, new int[] {100, 50, 70, 50, 30, 2, 2, 2, 2, 100, 1, 100}),
+        CINEMA(new int[] {85, 50, 50, 50, 10, 1, 1, 0, 0, 0, 1, 80}, new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1, 100}),
+        SPORTS(new int[] {100, 50, 80, 50, 35, 2, 1, 2, 2, 100, 1, 100}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1, 100}),
+        GAME(new int[] {85, 50, 55, 50, 10, 1, 0, 0, 0, 50, 1, 90}, new int[] {100, 50, 55, 50, 10, 0, 0, 0, 0, 50, 1, 100}),
+        FILMMAKER(new int[] {85, 50, 50, 50, 10, 0, 0, 0, 0, 0, 3, 80}, new int[] {100, 50, 50, 50, 10, 0, 0, 0, 0, 0, 1, 100}),
+        EXPERT(new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1, 80}, new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1, 100}),
+        EXPERT_DARK(new int[] {85, 50, 50, 50, 10, 1, 0, 0, 0, 0, 3, 35}, new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1, 100}),
+        OWN(new int[] {95, 50, 55, 50, 25, 1, 1, 1, 1, 70, 2, 80}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1, 100});
 
         final int[] usual;
         final int[] usualHdr;

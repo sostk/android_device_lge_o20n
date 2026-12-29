@@ -19,12 +19,17 @@ public class PictureActivity extends RowsActivity {
     @Override
     void addRows() {
         mMode = row(R.string.picture_mode, this::stepMode, () -> stepMode(1));
-        for (Picture.Value v : Picture.Value.values()) mValues.put(v, row(v.title, by -> step(v, by), null));
+        addRow(Picture.Value.LIGHT);
+        for (Picture.Value v : Picture.Value.values()) if (v != Picture.Value.LIGHT) addRow(v);
         mShape = row(R.string.shape, null, () -> startActivity(new Intent(this, ShapeActivity.class)));
         row(R.string.reset, null, () -> {
             Picture.reset(this);
             show();
         });
+    }
+
+    private void addRow(Picture.Value v) {
+        mValues.put(v, row(v.title, by -> step(v, by), null));
     }
 
     private void stepMode(int by) {

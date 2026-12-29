@@ -13,7 +13,7 @@
 #include <mutex>
 #include <string>
 
-// from tuning/: eleven numbers for normal pictures and eleven for HDR, see PictureTables::Levels
+// from tuning/: twelve numbers for normal pictures and twelve for HDR, see PictureTables::Levels
 #define PICTURE_PROPERTY "persist.vendor.o20n.picture"
 
 class PictureTables {
@@ -33,6 +33,7 @@ public:
         int superResolution, noise, mpegNoise, gradation;   // 0: off, 1: low, 2: medium, 3: high
         int temperature;                                    // -50 warm to 50 cool
         int gamma;                                          // 0: low, 1: medium, 2: high 1, 3: high 2
+        int light;                                          // 0 to 100, how bright the screen is
         bool operator==(const Levels&) const = default;
     };
     ~PictureTables();
@@ -66,7 +67,7 @@ private:
 };
 
 //
-// The colours of the whole screen, menus too: the brightness curve and the colour temperature. The panel isn't neutral by itself,
+// The colours of the whole screen, menus too: the brightness curve, the colour temperature and the OLED light. The panel isn't neutral by itself,
 // every TV has its own white balance from the factory.
 // Lives as long as the service.
 class ScreenColours {
@@ -88,5 +89,5 @@ private:
     int mGain[3][3];    // cool, medium, warm: red, green, blue. 192: as it is
     std::string mText;
     PictureTables::Levels mLevels[2];
-    int mTemperature = 0, mGamma = 0;
+    int mTemperature = 0, mGamma = 0, mLight = 0;
 };

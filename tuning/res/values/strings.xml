@@ -17,7 +17,7 @@
     <string name="all_settings">All settings</string>
 
     <string name="picture">Picture</string>
-    <string name="picture_hint">Colour temperature and gamma change the whole screen, the rest videos and the HDMI inputs. Left and right change a value, every mode keeps its own.</string>
+    <string name="picture_hint">OLED light, colour temperature and gamma change the whole screen, the rest videos and the HDMI inputs. Left and right change a value, every mode keeps its own.</string>
     <string name="picture_mode">Picture mode</string>
     <string-array name="picture_modes"><item>Standard</item><item>Vivid</item><item>Cinema</item><item>Sports</item><item>Game</item><item>Filmmaker</item><item>Expert (bright room)</item><item>Expert (dark room)</item><item>My own</item></string-array>
     <string name="contrast">Contrast</string>
@@ -35,6 +35,7 @@
     <string name="temperature">Colour Temperature</string>
     <string name="warm">Warm %1$d</string>
     <string name="cool">Cool %1$d</string>
+    <string name="light">OLED Light</string>
     <string name="gamma">Gamma</string>
     <string-array name="gammas"><item>1.9</item><item>2.2</item><item>2.4</item><item>BT.1886</item></string-array>
     <string name="shape">HDMI aspect ratio</string>

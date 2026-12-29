@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <linux/videodev2.h>
 #include <log/log.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,7 +44,7 @@ struct pq_gamma { uint32_t steps; const uint32_t* colour[3]; };
 static_assert(sizeof(pq_data) == 24 && sizeof(pq_table) == 16 && sizeof(pq_values) == 32 && sizeof(pq_gamma) == 32);
 
 // webOS's standard mode, until tuning/ says something
-constexpr PictureTables::Levels kStandard[2] = {{95, 50, 55, 0, 25, 1, 1, 1, 1, 20, 2}, {100, 50, 65, 0, 25, 1, 1, 1, 1, 20, 1}};
+constexpr PictureTables::Levels kStandard[2] = {{95, 50, 55, 0, 25, 1, 1, 1, 1, 20, 2, 80}, {100, 50, 65, 0, 25, 1, 1, 1, 1, 20, 1, 100}};
 }  // namespace
 
 // picture.bin, made with LG's own library for the 65 inch C1
@@ -109,7 +110,7 @@ const PictureTables::File* PictureTables::file() {
 }
 
 bool PictureTables::parse(const char* text, Levels levels[2]) {
-    static constexpr int kLow[] = {0, 0, 0, -50, 0, 0, 0, 0, 0, -50, 0}, kHigh[] = {100, 100, 100, 50, 50, 3, 3, 3, 3, 50, 3};
+    static constexpr int kLow[] = {0, 0, 0, -50, 0, 0, 0, 0, 0, -50, 0, 0}, kHigh[] = {100, 100, 100, 50, 50, 3, 3, 3, 3, 50, 3, 100};
     constexpr int n = std::size(kLow);
     int all[2 * n];
     for (int i = 0; i < 2 * n; i++) {
@@ -172,7 +173,7 @@ void PictureTables::update(const Source& s) {
 
     wanted(&mText, mLevels);
     Levels l = mLevels[s.hdr != 0];
-    l.temperature = l.gamma = 0;    // ScreenColours does these
+    l.temperature = l.gamma = l.light = 0;    // ScreenColours does these
     const int count = resets();     // before sending: one in between is seen the next time
     if (same && l == mAt && count == mResets) return;
 
@@ -247,22 +248,26 @@ void ScreenColours::set() {
     const PictureTables::File* file = PictureTables::file();
     if (mPicture < 0 || !file) return;
     PictureTables::wanted(&mText, mLevels);
-    const int t = mLevels[mHdr].temperature, gamma = mLevels[mHdr].gamma;
-    if (mSent && t == mTemperature && gamma == mGamma) return;
+    const int t = mLevels[mHdr].temperature, gamma = mLevels[mHdr].gamma, light = mLevels[mHdr].light;
+    if (mSent && t == mTemperature && gamma == mGamma && light == mLight) return;
 
     auto between = [t](int from, int a, int to, int b) { return a + (b - a) * (t - from) / (to - from); };
+    // webOS changes the panel's own limits for this. Those are left alone here, the picture gets darker instead, so 100 is what the
+    // panel does by itself. At 0 a tenth of it is left, else nobody could find the way back
+    const float dim = powf(0.1f + 0.9f * light / 100, 1 / 2.2f);
     std::vector<uint32_t> line[3];
     int gain[3];
     for (int c = 0; c < 3; c++) {
         const int cool = mGain[0][c], medium = mGain[1][c], warm = mGain[2][c], warm1 = medium + (warm - medium) * 20 / 50;
         gain[c] = t >= 0 ? between(50, cool, 0, medium) : t >= -20 ? between(0, medium, -20, warm1) : between(-20, warm1, -50, warm);
-        const float factor = 0.5f + 0.5f * gain[c] / kAsItIs;
+        const float factor = (0.5f + 0.5f * gain[c] / kAsItIs) * dim;
         for (uint16_t v : file->gamma[gamma]) line[c].push_back(std::min(int(v * factor + 0.5), kFull));
     }
     const pq_gamma all = {kSteps, {line[0].data(), line[1].data(), line[2].data()}};
     const bool ok = PictureTables::send(mPicture, kGamma, &all, sizeof(all));
-    ALOGI("the screen: colour temperature %d (%d %d %d), gamma %d%s%s", t, gain[0], gain[1], gain[2], gamma, mHdr ? ", HDR" : "", ok ? "" : ", not taken");
+    ALOGI("the screen: colour temperature %d (%d %d %d), gamma %d, light %d%s%s", t, gain[0], gain[1], gain[2], gamma, light, mHdr ? ", HDR" : "", ok ? "" : ", not taken");
     mTemperature = t;
     mGamma = gamma;
+    mLight = light;
     mSent = true;
 }
