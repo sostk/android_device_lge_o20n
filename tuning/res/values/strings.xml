@@ -17,9 +17,9 @@
     <string name="all_settings">All settings</string>
 
     <string name="picture">Picture</string>
-    <string name="picture_hint">OLED light, colour temperature and gamma change the whole screen, the rest videos and the HDMI inputs. Left and right change a value, every mode keeps its own. Each HDMI input has its own mode and values, the apps have theirs.</string>
+    <string name="picture_hint">OLED light, colour temperature and gamma change the whole screen, the rest videos and the HDMI inputs. Left and right change a value, every mode keeps its own. Each HDMI input has its own mode and values, the apps have theirs. HDR and Dolby Vision have their own, too: they are here while such a picture is on.</string>
     <string name="picture_mode">Picture mode</string>
-    <string-array name="picture_modes"><item>Standard</item><item>Vivid</item><item>Cinema</item><item>Sports</item><item>Game</item><item>Filmmaker</item><item>Expert (bright room)</item><item>Expert (dark room)</item><item>My own</item></string-array>
+    <string-array name="picture_modes"><item>Standard</item><item>Vivid</item><item>Cinema Home</item><item>Cinema</item><item>Sports</item><item>Game</item><item>Filmmaker</item><item>Expert (bright room)</item><item>Expert (dark room)</item><item>My own</item></string-array>
     <string name="contrast">Contrast</string>
     <string name="brightness">Brightness</string>
     <string name="colour">Colour</string>
@@ -45,6 +45,8 @@
     <string name="zoom_height">Zoom height</string>
     <string name="zoom_x">Position left and right</string>
     <string name="zoom_y">Position up and down</string>
+    <string name="hdr">HDR</string>
+    <string name="dolby_vision">Dolby Vision</string>
     <string name="of_input">%1$s for HDMI %2$d</string>
     <string name="use_for_all">Apply to all inputs</string>
     <string name="used_for_all">All inputs and apps use this picture mode now</string>

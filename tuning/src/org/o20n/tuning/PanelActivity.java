@@ -39,7 +39,7 @@ public class PanelActivity extends RowsActivity {
 
     @Override
     void show() {
-        mPicture.setText(getResources().getStringArray(R.array.picture_modes)[Picture.mode(this).ordinal()]);
+        mPicture.setText(getResources().getStringArray(R.array.picture_modes)[Picture.mode(this, range()).ordinal()]);
         mSound.setText(getResources().getStringArray(R.array.sound_modes)[Sound.mode(this).ordinal()]);
         mStandby.setText(getResources().getStringArray(R.array.power_button)[Standby.mode(this)]);
     }

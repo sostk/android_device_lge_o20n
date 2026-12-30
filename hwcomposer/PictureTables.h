@@ -15,9 +15,15 @@
 
 // from tuning/: twelve numbers for normal pictures and twelve for HDR, see PictureTables::Levels
 #define PICTURE_PROPERTY "persist.vendor.o20n.picture"
+// and twelve for Dolby Vision, a property has no room for all
+#define PICTURE_DOLBY_PROPERTY "persist.vendor.o20n.picture_dolby"
+// for tuning/: the Range that is on the screen
+#define PICTURE_RANGE_PROPERTY "vendor.o20n.picture_range"
 
 class PictureTables {
 public:
+    // webOS has other picture modes for each of them
+    enum Range { NORMAL, HDR, DOLBY, RANGES };
     struct Source {
         bool film = false;          // from an app, not HDMI
         int hdr = 0;                // 0: none, 1: Dolby Vision, 2: HDR10, 3: HLG
@@ -42,9 +48,9 @@ public:
     // nothing is shown any more
     void forget() { mSent = false; }
 
-    static bool parse(const char* text, Levels levels[2]);
+    static bool parse(const char* text, Levels* levels, int count);
     // what tuning/ wants now, or webOS's standard mode. text: the last one that was seen
-    static void wanted(std::string* text, Levels levels[2]);
+    static void wanted(std::string* text, Levels levels[RANGES]);
     static bool send(int picture, uint32_t id, const void* data, uint32_t size);
     struct File;
     static const File* file();  // nullptr: not usable
@@ -58,7 +64,7 @@ private:
     bool mTried = false;
     int mPicture = -1, mCount = -1;
     std::string mText;
-    Levels mLevels[2];
+    Levels mLevels[RANGES];
     bool mSent = false;
     Source mSource;
     Levels mAt;
@@ -72,8 +78,8 @@ private:
 // Lives as long as the service.
 class ScreenColours {
 public:
-    // something in HDR is on the video plane, then the HDR values are used
-    void video(bool hdr);
+    // what is on the video plane, with its values
+    void video(PictureTables::Range range);
     // from now on in its own thread: a menu that stands still draws nothing that could tell of a new picture mode
     void start();
     // looks once
@@ -85,9 +91,10 @@ private:
     std::once_flag mOnce;
     std::mutex mLock;   // the HDMI input has its own thread, too
     int mPicture = -1;
-    bool mTried = false, mHdr = false, mSent = false;
+    bool mTried = false, mSent = false;
+    PictureTables::Range mRange = PictureTables::NORMAL;
     int mGain[3][3];    // cool, medium, warm: red, green, blue. 192: as it is
     std::string mText;
-    PictureTables::Levels mLevels[2];
+    PictureTables::Levels mLevels[PictureTables::RANGES];
     int mTemperature = 0, mGamma = 0, mLight = 0;
 };

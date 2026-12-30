@@ -3,10 +3,13 @@ package org.o20n.tuning;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.media.AudioManager;
+import android.os.SystemProperties;
+
+import java.util.StringJoiner;
 
 /**
  * The picture modes and their values, with webOS's numbers. hwcomposer/PictureTables.cpp gives them to the chip and picks the ones
- * for HDR by itself, audio/audio_hw.c brings them there.
+ * for HDR and Dolby Vision by itself, audio/audio_hw.c brings them there.
  */
 final class Picture {
     private static final String KEY_MODE = "mode";
@@ -46,24 +49,48 @@ final class Picture {
         }
     }
 
-    /** In the order of R.array.picture_modes. webOS has no HDR for sports and other names for some, those get the closest one. */
+    /** webOS has other modes for each kind of picture. In the order of PictureTables::Range. */
+    enum Range {
+        NORMAL("", 0, Mode.STANDARD),
+        HDR("HDR.", R.string.hdr, Mode.STANDARD),
+        DOLBY("DOLBY.", R.string.dolby_vision, Mode.CINEMA_HOME);
+
+        final String key;
+        final int title;
+        final Mode first;
+
+        Range(String key, int title, Mode first) {
+            this.key = key;
+            this.title = title;
+            this.first = first;
+        }
+    }
+
+    /** In the order of R.array.picture_modes. webOS's values for each Range, null if it has no such mode there. */
     enum Mode {
-        STANDARD(new int[] {95, 50, 55, 50, 25, 1, 1, 1, 1, 70, 2, 80}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1, 100}),
-        VIVID(new int[] {100, 50, 70, 50, 30, 2, 2, 2, 2, 100, 1, 100}, new int[] {100, 50, 70, 50, 30, 2, 2, 2, 2, 100, 1, 100}),
-        CINEMA(new int[] {85, 50, 50, 50, 10, 1, 1, 0, 0, 0, 1, 80}, new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1, 100}),
-        SPORTS(new int[] {100, 50, 80, 50, 35, 2, 1, 2, 2, 100, 1, 100}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1, 100}),
-        GAME(new int[] {85, 50, 55, 50, 10, 1, 0, 0, 0, 50, 1, 90}, new int[] {100, 50, 55, 50, 10, 0, 0, 0, 0, 50, 1, 100}),
-        FILMMAKER(new int[] {85, 50, 50, 50, 10, 0, 0, 0, 0, 0, 3, 80}, new int[] {100, 50, 50, 50, 10, 0, 0, 0, 0, 0, 1, 100}),
-        EXPERT(new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1, 80}, new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1, 100}),
-        EXPERT_DARK(new int[] {85, 50, 50, 50, 10, 1, 0, 0, 0, 0, 3, 35}, new int[] {100, 50, 50, 50, 10, 1, 0, 0, 0, 0, 1, 100}),
-        OWN(new int[] {95, 50, 55, 50, 25, 1, 1, 1, 1, 70, 2, 80}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1, 100});
+        STANDARD(new int[] {95, 50, 55, 50, 25, 1, 1, 1, 1, 70, 2, 80}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1, 100}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1, 100}),
+        VIVID(new int[] {100, 50, 70, 50, 30, 2, 2, 2, 2, 100, 1, 100}, new int[] {100, 50, 70, 50, 30, 2, 2, 2, 2, 100, 1, 100}, new int[] {100, 50, 70, 50, 30, 2, 2, 2, 2, 100, 1, 100}),
+        CINEMA_HOME(null, new int[] {100, 50, 60, 50, 20, 1, 1, 1, 1, 20, 1, 100}, new int[] {100, 50, 50, 50, 20, 1, 1, 1, 1, 0, 1, 100}),
+        CINEMA(new int[] {85, 50, 50, 50, 10, 1, 1, 0, 0, 0, 1, 80}, new int[] {100, 50, 50, 50, 10, 0, 1, 1, 1, 0, 1, 100}, new int[] {100, 50, 50, 50, 10, 0, 0, 0, 0, 0, 1, 100}),
+        SPORTS(new int[] {100, 50, 80, 50, 35, 2, 1, 2, 2, 100, 1, 100}, null, null),
+        GAME(new int[] {85, 50, 55, 50, 10, 1, 0, 0, 0, 50, 1, 90}, new int[] {100, 50, 55, 50, 10, 0, 0, 0, 0, 50, 1, 100}, new int[] {100, 50, 50, 50, 10, 0, 0, 0, 0, 0, 1, 100}),
+        FILMMAKER(new int[] {85, 50, 50, 50, 10, 0, 0, 0, 0, 0, 3, 80}, new int[] {100, 50, 50, 50, 10, 0, 0, 0, 0, 0, 1, 100}, null),
+        EXPERT(new int[] {100, 50, 50, 50, 10, 0, 0, 0, 0, 0, 1, 80}, null, null),
+        EXPERT_DARK(new int[] {85, 50, 50, 50, 10, 0, 0, 0, 0, 0, 3, 60}, null, null),
+        OWN(new int[] {95, 50, 55, 50, 25, 1, 1, 1, 1, 70, 2, 80}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1, 100}, new int[] {100, 50, 65, 50, 25, 1, 1, 1, 1, 70, 1, 100});
 
-        final int[] usual;
-        final int[] usualHdr;
+        private final int[][] usual;
 
-        Mode(int[] usual, int[] usualHdr) {
+        Mode(int[]... usual) {
             this.usual = usual;
-            this.usualHdr = usualHdr;
+        }
+
+        boolean in(Range range) {
+            return usual[range.ordinal()] != null;
+        }
+
+        int usual(Range range, Value value) {
+            return usual[range.ordinal()][value.ordinal()];
         }
     }
 
@@ -73,49 +100,60 @@ final class Picture {
         return context.getSharedPreferences("picture", Context.MODE_PRIVATE);
     }
 
-    private static String key(Mode mode, Value value) {
-        return Input.prefix() + mode.name() + "." + value.name();
+    /** What is on the screen now, the settings change its values. */
+    static Range range() {
+        int range = SystemProperties.getInt("vendor.o20n.picture_range", 0);
+        return Range.values()[Math.max(0, Math.min(Range.values().length - 1, range))];
     }
 
-    static Mode mode(Context context) {
-        String name = saved(context).getString(Input.prefix() + KEY_MODE, Mode.STANDARD.name());
-        for (Mode m : Mode.values()) if (m.name().equals(name)) return m;
-        return Mode.STANDARD;
+    private static String key(int port, Range range, Mode mode, Value value) {
+        return Input.prefix(port) + range.key + mode.name() + "." + value.name();
     }
 
-    private static int within(Value value, int n) {
+    private static String modeKey(int port, Range range) {
+        return Input.prefix(port) + range.key + KEY_MODE;
+    }
+
+    static Mode mode(Context context, Range range) {
+        String name = saved(context).getString(modeKey(Input.port(), range), "");
+        for (Mode m : Mode.values()) if (m.name().equals(name) && m.in(range)) return m;
+        return range.first;
+    }
+
+    static int get(Context context, Range range, Value value) {
+        Mode mode = mode(context, range);
+        int n = saved(context).getInt(key(Input.port(), range, mode, value), mode.usual(range, value));
         return Math.max(0, Math.min(value.max, n));
     }
 
-    static int get(Context context, Value value) {
-        Mode mode = mode(context);
-        return within(value, saved(context).getInt(key(mode, value), mode.usual[value.ordinal()]));
-    }
-
-    static void set(Context context, Value value, int shown) {
-        saved(context).edit().putInt(key(mode(context), value), shown).apply();
+    static void set(Context context, Range range, Value value, int shown) {
+        saved(context).edit().putInt(key(Input.port(), range, mode(context, range), value), shown).apply();
         send(context);
     }
 
-    static void choose(Context context, Mode mode) {
-        saved(context).edit().putString(Input.prefix() + KEY_MODE, mode.name()).apply();
+    static void step(Context context, Range range, int by) {
+        Mode[] all = Mode.values();
+        int i = mode(context, range).ordinal();
+        do i = (i + by + all.length) % all.length;
+        while (!all[i].in(range));
+        saved(context).edit().putString(modeKey(Input.port(), range), all[i].name()).apply();
         send(context);
     }
 
-    static void reset(Context context) {
+    static void reset(Context context, Range range) {
         SharedPreferences.Editor edit = saved(context).edit();
-        for (Value v : Value.values()) edit.remove(key(mode(context), v));
+        for (Value v : Value.values()) edit.remove(key(Input.port(), range, mode(context, range), v));
         edit.apply();
         send(context);
     }
 
     /** webOS's "Apply to all inputs": this mode with its values, for the apps too. */
-    static void useForAll(Context context) {
-        Mode mode = mode(context);
+    static void useForAll(Context context, Range range) {
+        Mode mode = mode(context, range);
         SharedPreferences.Editor edit = saved(context).edit();
         for (int port = 0; port <= Input.PORTS; port++) {
-            edit.putString(Input.prefix(port) + KEY_MODE, mode.name());
-            for (Value v : Value.values()) edit.putInt(Input.prefix(port) + mode.name() + "." + v.name(), get(context, v));
+            edit.putString(modeKey(port, range), mode.name());
+            for (Value v : Value.values()) edit.putInt(key(port, range, mode, v), get(context, range, v));
         }
         edit.apply();
     }
@@ -129,24 +167,17 @@ final class Picture {
         send(context);
     }
 
-    /** HDR has its own usual values. What was changed by hand is changed there by the same amount. */
     static String text(Context context) {
-        Mode mode = mode(context);
-        StringBuilder all = new StringBuilder();
-        for (int hdr = 0; hdr < 2; hdr++) {
-            for (Value v : Value.values()) {
-                int i = v.ordinal();
-                int n = get(context, v);
-                if (hdr == 1) n = within(v, mode.usualHdr[i] + n - mode.usual[i]);
-                if (v.hasMiddle()) n -= MIDDLE;
-                if (all.length() > 0) all.append(',');
-                all.append(n);
-            }
-        }
+        return "o20n_picture=" + text(context, Range.NORMAL) + "," + text(context, Range.HDR) + ";o20n_picture_dolby=" + text(context, Range.DOLBY);
+    }
+
+    private static String text(Context context, Range range) {
+        StringJoiner all = new StringJoiner(",");
+        for (Value v : Value.values()) all.add(Integer.toString(get(context, range, v) - (v.hasMiddle() ? MIDDLE : 0)));
         return all.toString();
     }
 
     static void send(Context context) {
-        context.getSystemService(AudioManager.class).setParameters("o20n_picture=" + text(context));
+        context.getSystemService(AudioManager.class).setParameters(text(context));
     }
 }

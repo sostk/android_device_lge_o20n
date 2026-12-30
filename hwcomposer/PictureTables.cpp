@@ -43,8 +43,9 @@ struct pq_values { int32_t shown[4], chip[4]; };
 struct pq_gamma { uint32_t steps; const uint32_t* colour[3]; };
 static_assert(sizeof(pq_data) == 24 && sizeof(pq_table) == 16 && sizeof(pq_values) == 32 && sizeof(pq_gamma) == 32);
 
-// webOS's standard mode, until tuning/ says something
-constexpr PictureTables::Levels kStandard[2] = {{95, 50, 55, 0, 25, 1, 1, 1, 1, 20, 2, 80}, {100, 50, 65, 0, 25, 1, 1, 1, 1, 20, 1, 100}};
+// what webOS starts with, until tuning/ says something: standard, standard and "Cinema Home"
+constexpr PictureTables::Levels kStandard[PictureTables::RANGES] = {
+        {95, 50, 55, 0, 25, 1, 1, 1, 1, 20, 2, 80}, {100, 50, 65, 0, 25, 1, 1, 1, 1, 20, 1, 100}, {100, 50, 50, 0, 20, 1, 1, 1, 1, -50, 1, 100}};
 }  // namespace
 
 // picture.bin, made with LG's own library for the 65 inch C1
@@ -109,29 +110,32 @@ const PictureTables::File* PictureTables::file() {
     return f;
 }
 
-bool PictureTables::parse(const char* text, Levels levels[2]) {
+bool PictureTables::parse(const char* text, Levels* levels, int count) {
     static constexpr int kLow[] = {0, 0, 0, -50, 0, 0, 0, 0, 0, -50, 0, 0}, kHigh[] = {100, 100, 100, 50, 50, 3, 3, 3, 3, 50, 3, 100};
     constexpr int n = std::size(kLow);
-    int all[2 * n];
-    for (int i = 0; i < 2 * n; i++) {
+    int all[RANGES * n];
+    for (int i = 0; i < count * n; i++) {
         char* end;
         errno = 0;
         const long v = strtol(text, &end, 10);
-        if (errno || end == text || *end != (i < 2 * n - 1 ? ',' : 0) || v < kLow[i % n] || v > kHigh[i % n]) return false;
+        if (errno || end == text || *end != (i < count * n - 1 ? ',' : 0) || v < kLow[i % n] || v > kHigh[i % n]) return false;
         all[i] = v;
         text = end + 1;
     }
     static_assert(sizeof(Levels) == n * sizeof(int));
-    memcpy(levels, all, sizeof(all));
+    memcpy(levels, all, count * sizeof(Levels));
     return true;
 }
 
-void PictureTables::wanted(std::string* seen, Levels levels[2]) {
-    char text[PROPERTY_VALUE_MAX];
+void PictureTables::wanted(std::string* seen, Levels levels[RANGES]) {
+    char text[PROPERTY_VALUE_MAX], dolby[PROPERTY_VALUE_MAX];
     property_get(PICTURE_PROPERTY, text, "");
-    if (*seen == text && !seen->empty()) return;
-    *seen = text;
-    if (!parse(text, levels)) memcpy(levels, kStandard, sizeof(kStandard));
+    property_get(PICTURE_DOLBY_PROPERTY, dolby, "");
+    const std::string now = std::string(text) + ";" + dolby;
+    if (*seen == now) return;
+    *seen = now;
+    if (!parse(text, levels, 2)) memcpy(levels, kStandard, 2 * sizeof(Levels));
+    if (!parse(dolby, levels + DOLBY, 1)) levels[DOLBY] = kStandard[DOLBY];
 }
 
 int PictureTables::resets() {
@@ -172,7 +176,7 @@ void PictureTables::update(const Source& s) {
     if (!open()) return;
 
     wanted(&mText, mLevels);
-    Levels l = mLevels[s.hdr != 0];
+    Levels l = mLevels[!s.hdr ? NORMAL : s.hdr == 1 ? DOLBY : HDR];
     l.temperature = l.gamma = l.light = 0;    // ScreenColours does these
     const int count = resets();     // before sending: one in between is seen the next time
     if (same && l == mAt && count == mResets) return;
@@ -205,6 +209,7 @@ void PictureTables::update(const Source& s) {
 
 void ScreenColours::start() {
     std::call_once(mOnce, [this] {
+        property_set(PICTURE_RANGE_PROPERTY, "0");
         std::thread([this] {
             uint32_t seen = 0;
             for (;;) {
@@ -216,11 +221,12 @@ void ScreenColours::start() {
     });
 }
 
-void ScreenColours::video(bool hdr) {
+void ScreenColours::video(PictureTables::Range range) {
     std::lock_guard<std::mutex> l(mLock);
-    if (hdr == mHdr) return;
-    mHdr = hdr;
+    if (range == mRange) return;
+    mRange = range;
     set();
+    property_set(PICTURE_RANGE_PROPERTY, std::to_string(range).c_str());
 }
 
 void ScreenColours::update() {
@@ -248,7 +254,7 @@ void ScreenColours::set() {
     const PictureTables::File* file = PictureTables::file();
     if (mPicture < 0 || !file) return;
     PictureTables::wanted(&mText, mLevels);
-    const int t = mLevels[mHdr].temperature, gamma = mLevels[mHdr].gamma, light = mLevels[mHdr].light;
+    const int t = mLevels[mRange].temperature, gamma = mLevels[mRange].gamma, light = mLevels[mRange].light;
     if (mSent && t == mTemperature && gamma == mGamma && light == mLight) return;
 
     auto between = [t](int from, int a, int to, int b) { return a + (b - a) * (t - from) / (to - from); };
@@ -265,7 +271,7 @@ void ScreenColours::set() {
     }
     const pq_gamma all = {kSteps, {line[0].data(), line[1].data(), line[2].data()}};
     const bool ok = PictureTables::send(mPicture, kGamma, &all, sizeof(all));
-    ALOGI("the screen: colour temperature %d (%d %d %d), gamma %d, light %d%s%s", t, gain[0], gain[1], gain[2], gamma, light, mHdr ? ", HDR" : "", ok ? "" : ", not taken");
+    ALOGI("the screen: colour temperature %d (%d %d %d), gamma %d, light %d%s%s", t, gain[0], gain[1], gain[2], gamma, light, mRange == PictureTables::HDR ? ", HDR" : mRange ? ", Dolby Vision" : "", ok ? "" : ", not taken");
     mTemperature = t;
     mGamma = gamma;
     mLight = light;

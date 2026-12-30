@@ -2,6 +2,8 @@ package org.o20n.tuning;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -18,6 +20,7 @@ import java.util.function.IntConsumer;
 /** A page with one row for each setting, on the right side so the video stays visible. */
 abstract class RowsActivity extends Activity {
     private static final Set<RowsActivity> sOpen = new HashSet<>();
+    private static final int LOOK_MS = 1000;
     private LinearLayout mList;
 
     /** False if no page was in front. All on the main thread. */
@@ -35,6 +38,9 @@ abstract class RowsActivity extends Activity {
         for (RowsActivity page : sOpen) if (page.mInFront) page.refresh();
     }
 
+    private final Handler mHandler = new Handler(Looper.getMainLooper());
+    private final Runnable mLook = this::look;
+    private Picture.Range mRange = Picture.Range.NORMAL;
     private boolean mInFront;
     private int mTitle;
     private TextView mTop;
@@ -44,10 +50,28 @@ abstract class RowsActivity extends Activity {
         return false;
     }
 
+    boolean ofRange() {
+        return false;
+    }
+
+    /** The kind of picture that this page shows the settings of. */
+    Picture.Range range() {
+        return mRange;
+    }
+
     private void refresh() {
+        mRange = Picture.range();
         String title = getString(mTitle);
-        mTop.setText(ofInput() && Input.port() != 0 ? getString(R.string.of_input, title, Input.port()) : title);
+        if (ofInput() && Input.port() != 0) title = getString(R.string.of_input, title, Input.port());
+        if (ofRange() && mRange.title != 0) title += ", " + getString(mRange.title);
+        mTop.setText(title);
         show();
+    }
+
+    /** Android has no message for a property of another process. */
+    private void look() {
+        if (Picture.range() != mRange) refresh();
+        mHandler.postDelayed(mLook, LOOK_MS);
     }
 
     @Override
@@ -55,11 +79,13 @@ abstract class RowsActivity extends Activity {
         super.onResume();
         mInFront = true;
         refresh();    // another page could have changed something
+        if (ofInput()) mHandler.postDelayed(mLook, LOOK_MS);
     }
 
     @Override
     protected void onPause() {
         mInFront = false;
+        mHandler.removeCallbacks(mLook);
         super.onPause();
     }
 

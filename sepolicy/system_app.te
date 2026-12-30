@@ -6,3 +6,5 @@ r_dir_file(system_app, sysfs_o20n_standby)
 allow system_app sysfs_o20n_standby:file w_file_perms;
 # inputs/ is told when a name is new (tuning/)
 get_prop(system_app, vendor_o20n_hdmi_name_prop)
+# each kind of picture has its own modes (tuning/)
+get_prop(system_app, vendor_o20n_picture_range_prop)

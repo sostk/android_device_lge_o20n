@@ -136,7 +136,7 @@ void HdmiInput::hide() {
         control(mWindow, true, kConnectInfo, &nothing);
         mProtection.video({}, {});
         mHdr.set(mWindow, {});  // for whatever is shown there next
-        mColours.video(false);
+        mColours.video(PictureTables::NORMAL);
         mTables.forget();
         close(mWindow);
     }
@@ -218,7 +218,7 @@ void HdmiInput::follow() {
         const Hdr::Picture what = now.w ? kind(now) : Hdr::Picture{};
         if (now.w && now == seen && what == kindSeen && (!told || !(what == kindSet))) {
             mHdr.set(mWindow, what);
-            mColours.video(what.type != Hdr::Picture{}.type);
+            mColours.video(what.type == Hdr::SDR ? PictureTables::NORMAL : what.type == Hdr::HDR10 || what.type == Hdr::HLG ? PictureTables::HDR : PictureTables::DOLBY);
             kindSet = what;
             told = true;
         }

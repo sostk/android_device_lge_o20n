@@ -22,8 +22,8 @@ without the second one white isn't neutral. Another TV has other numbers, webOS 
 `luna-send -n 1 luna://com.webos.service.pqcontroller/getWhiteBalance '{"colorTemp":"cool"}'`, then `medium` and `warm`.
 
 Each HDMI input has its own mode and values, and its own sound mode, the apps share one; `inputs/` tells `tuning/` which input is on
-the screen. "Apply to all inputs" is webOS's too. webOS also keeps one more mode for HDR in each input, here the same mode is
-used with its HDR values.
+the screen. "Apply to all inputs" is webOS's too. As in webOS there is one mode for normal pictures, one
+for HDR and one for Dolby Vision; the page changes the one that is on the screen (`vendor.o20n.picture_range`).
 
 Not in: gamut, dynamic contrast, dynamic colour. The new values haven't been seen on the TV yet.
 

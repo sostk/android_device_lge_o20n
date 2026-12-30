@@ -18,6 +18,11 @@ public class PictureActivity extends RowsActivity {
     }
 
     @Override
+    boolean ofRange() {
+        return true;
+    }
+
+    @Override
     boolean ofInput() {
         return true;
     }
@@ -29,11 +34,11 @@ public class PictureActivity extends RowsActivity {
         for (Picture.Value v : Picture.Value.values()) if (v != Picture.Value.LIGHT) addRow(v);
         mShape = row(R.string.shape, null, () -> startActivity(new Intent(this, ShapeActivity.class)));
         row(R.string.use_for_all, null, () -> {
-            Picture.useForAll(this);
+            Picture.useForAll(this, range());
             Toast.makeText(this, R.string.used_for_all, Toast.LENGTH_SHORT).show();
         });
         row(R.string.reset, null, () -> {
-            Picture.reset(this);
+            Picture.reset(this, range());
             show();
         });
     }
@@ -43,24 +48,23 @@ public class PictureActivity extends RowsActivity {
     }
 
     private void stepMode(int by) {
-        Picture.Mode[] all = Picture.Mode.values();
-        Picture.choose(this, all[(Picture.mode(this).ordinal() + by + all.length) % all.length]);
+        Picture.step(this, range(), by);
         show();
     }
 
     private void step(Picture.Value value, int by) {
-        int now = Picture.get(this, value);
+        int now = Picture.get(this, range(), value);
         int next = Math.max(0, Math.min(value.max, now + by));
         if (next == now) return;
-        Picture.set(this, value, next);
+        Picture.set(this, range(), value, next);
         show();
     }
 
     @Override
     void show() {
-        mMode.setText(arrows(getResources().getStringArray(R.array.picture_modes)[Picture.mode(this).ordinal()]));
+        mMode.setText(arrows(getResources().getStringArray(R.array.picture_modes)[Picture.mode(this, range()).ordinal()]));
         mShape.setText(getResources().getStringArray(R.array.shapes)[ShapeActivity.mode(this)]);
-        mValues.forEach((v, view) -> view.setText(arrows(shown(v, Picture.get(this, v)))));
+        mValues.forEach((v, view) -> view.setText(arrows(shown(v, Picture.get(this, range(), v)))));
     }
 
     private String shown(Picture.Value value, int n) {
