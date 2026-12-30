@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A press of the power button counts as long after a minute, not half a second. Google's TV settings then switch Android off, without asking: a press that was a little too long
+         ended everything instead of going to standby. Don't set config_longPressOnPowerBehavior to 0 for this: a short press doesn't wake Android any more then -->
+    <integer name="config_globalActionsKeyTimeout">60000</integer>
+</resources>
