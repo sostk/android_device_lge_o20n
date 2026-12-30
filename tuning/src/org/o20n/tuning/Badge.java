@@ -10,6 +10,7 @@ import android.os.SystemProperties;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.WindowManager;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -61,14 +62,22 @@ final class Badge {
         remove();
         Picture.Range range = kind == 3 ? Picture.Range.DOLBY : Picture.Range.HDR;
         LinearLayout view = new LinearLayout(mContext);
-        view.setOrientation(LinearLayout.VERTICAL);
+        view.setGravity(Gravity.CENTER_VERTICAL);
         view.setBackgroundResource(R.drawable.badge);
-        view.setPadding(dp(20), dp(12), dp(20), dp(12));
+        view.setPadding(dp(16), dp(12), dp(20), dp(12));
+        ImageView icon = new ImageView(mContext);
+        icon.setImageResource(kind == 3 ? R.drawable.badge_dolby : R.drawable.badge_hdr);
+        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(dp(36), dp(36));
+        left.rightMargin = dp(14);
+        view.addView(icon, left);
+        LinearLayout lines = new LinearLayout(mContext);
+        lines.setOrientation(LinearLayout.VERTICAL);
+        view.addView(lines);
         TextView name = text(mContext.getString(kind == 3 ? R.string.dolby_vision : kind == 2 ? R.string.hlg : R.string.hdr), 20, R.color.text);
         name.setTypeface(Typeface.DEFAULT_BOLD);
-        view.addView(name);
+        lines.addView(name);
         String mode = mContext.getResources().getStringArray(R.array.picture_modes)[Picture.mode(mContext, range).ordinal()];
-        view.addView(text(mode, 14, R.color.dim));
+        lines.addView(text(mode, 14, R.color.dim));
 
         WindowManager.LayoutParams at = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,

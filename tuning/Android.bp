@@ -3,6 +3,8 @@ android_app {
     name: "PictureSoundSettings",
     srcs: ["src/**/*.java"],
     resource_dirs: ["res"],
+    // LG's icons for the HDR badge
+    static_libs: ["//vendor/lge/o20n:o20n-badges"],
     sdk_version: "system_current",
     certificate: "platform",
     system_ext_specific: true,

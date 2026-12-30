@@ -1,7 +1,7 @@
 # HDR and Dolby Vision
 
 When such a picture starts, in an app or on an HDMI input, a badge in the corner says "HDR", "HLG HDR" or "Dolby Vision" and the picture mode
-for 4 seconds, like webOS (`tuning/`, `Badge.java`). It reads `vendor.o20n.picture_kind`: 0 normal, 1 HDR10, 2 HLG, 3 Dolby Vision.
+for 4 seconds, like webOS (`tuning/`, `Badge.java`, the icons are LG's, from the vendor repo). It reads `vendor.o20n.picture_kind`: 0 normal, 1 HDR10, 2 HLG, 3 Dolby Vision.
 
 ## HDR10 and HLG
 
