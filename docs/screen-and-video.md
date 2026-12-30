@@ -37,4 +37,7 @@ Android's setting `min_refresh_rate` must not be 60, else it never chooses 50.
 
 `androidboot.o20n.direct_video=1` shows the pictures without a copy and in real 4K. Not tried on the TV yet.
 
+Without it the way to the screen takes 60 pictures a second. `codec2/CatchUp.h` leaves some out when a video with 50 or 60 is behind its
+sound, or played faster (1.5x are 90): the player says how many it wants with its "operating rate".
+
 MPEG-2 (with MPEG-1) and MPEG-4 are decoded by Android's own software. `androidboot.o20n.mpeg=1` adds the TV's decoder for them, `androidboot.o20n.mpeg=raster` the same with pictures the processor can read directly. Not tried on the TV yet.

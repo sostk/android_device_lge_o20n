@@ -229,6 +229,14 @@ public:
                     .build());
         }
 
+        // how many pictures a second the player wants, with its speed (CatchUp.h)
+        addParameter(
+                DefineParam(mRate, C2_PARAMKEY_OPERATING_RATE)
+                .withDefault(new C2OperatingRateTuning(0.f))
+                .withFields({C2F(mRate, value).any()})
+                .withSetter(Setter<decltype(*mRate)>::NonStrictValueWithNoDeps)
+                .build());
+
         addParameter(
                 DefineParam(mMaxInputSize, C2_PARAMKEY_INPUT_MAX_BUFFER_SIZE)
                 .withDefault(new C2StreamMaxBufferSizeInfo::input(0u, kMinInputBufferSize))
@@ -432,6 +440,8 @@ public:
         return mColorAspects;
     }
 
+    float rate_l() const { return mRate->value; }
+
     // what the app or the file says, not every stream has it inside
     VideoColours fromFile_l() const {
         const int type = mDefaultColorAspects->transfer == TRANSFER_ST2084 ? 1 : mDefaultColorAspects->transfer == TRANSFER_HLG ? 2 : 0;
@@ -460,6 +470,7 @@ public:
 
 private:
     std::shared_ptr<C2StreamHdrStaticInfo::output> mHdrStaticInfo;    // only when the TV shows HDR
+    std::shared_ptr<C2OperatingRateTuning> mRate;
     std::shared_ptr<C2StreamProfileLevelInfo::input> mProfileLevel;
     std::shared_ptr<C2StreamPictureSizeInfo::output> mSize;
     std::shared_ptr<C2StreamMaxPictureSizeTuning::output> mMaxSize;
@@ -682,16 +693,25 @@ void C2LgVideoDec::onPicture(const o20n::Picture& p) {
     done(p.index, std::move(out), p.width, p.height);
 }
 
-// The video is behind and this one would only cost time. Its job goes back empty. In the decoder's thread
+// The video is behind, or played faster than the scaler can work, and this one would only cost time. Its job goes back empty.
+// In the decoder's thread
 bool C2LgVideoDec::leaveOut(uint64_t index) {
+    IntfImpl::Lock lock = mIntf->lock();
+    const float rate = mIntf->rate_l();
+    lock.unlock();
     {
         std::lock_guard<std::mutex> l(mLock);
+        if (rate != mRate && rate >= 0) {
+            mRate = rate;
+            ALOGI("the player wants %.2f pictures a second", rate);
+        }
+        mCatchUp.rate(mRate);
         auto t = mTimes.find(index);
         if (mQuit || t == mTimes.end() || !mWaiting.count(index) || index == mEosIndex || !mCatchUp.leaveOut(t->second)) return false;
         mTimes.erase(t);
         mWaiting.erase(index);
         ++mGivingBack;
-        if (mLeftOut++ % 60 == 0) ALOGI("the video is behind, leaving out pictures (%u until now)", mLeftOut);
+        if (mLeftOut++ % 60 == 0) ALOGI("the video is behind or too fast, leaving out pictures (%u until now)", mLeftOut);
     }
     giveBack(index, {});
     std::lock_guard<std::mutex> l(mLock);

@@ -77,6 +77,7 @@ private:
     std::map<uint64_t, int64_t> mTimes;    // of those in mWaiting, in the video, us
     o20n::CatchUp mCatchUp;
     uint32_t mLeftOut = 0;
+    float mRate = 0;    // what the player said last
     std::map<uint64_t, std::vector<uint8_t>> mBlocks;    // Dolby Vision: the numbers of those pictures
     int mGivingBack = 0;    // out of mWaiting, but Android does not have them yet: the end must not overtake them
     static constexpr uint64_t kNone = ~0ull;
