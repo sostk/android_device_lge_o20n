@@ -65,11 +65,12 @@ bool HwDecoder::openScaler() {
                         }, [this](const decoded_buffer_t& f) { giveBack(f); });
 }
 
-bool HwDecoder::open(Codec codec, OnPicture onPicture, OnEnd onEnd, OnRaw onRaw) {
+bool HwDecoder::open(Codec codec, OnPicture onPicture, OnEnd onEnd, OnRaw onRaw, OnLeaveOut onLeaveOut) {
     close();
     mOnPicture = std::move(onPicture);
     mOnEnd = std::move(onEnd);
     mOnRaw = std::move(onRaw);
+    mOnLeaveOut = std::move(onLeaveOut);
     mPacked = codec != Codec::AVC && !(isMpeg(codec) && mpegRaster());
     mStop = false;
 
@@ -214,6 +215,8 @@ void HwDecoder::run() {
                     // taken
                 } else if (!mPacked) {
                     toPicture(f);
+                    giveBack(f);
+                } else if (mOnLeaveOut && mOnLeaveOut((uint64_t)f.timestamp / kTick)) {
                     giveBack(f);
                 } else if ((!mScaler.isOpen() && !openScaler()) || !mScaler.send(f)) {
                     if (!mStop) ALOGE("the scaler does not take the picture");

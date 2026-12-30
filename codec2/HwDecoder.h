@@ -36,10 +36,12 @@ public:
     using OnPicture = std::function<void(const Picture&)>;
     // before that: true = the picture is taken as it is, giveBack() follows later. From the same thread
     using OnRaw = std::function<bool(uint64_t index, const decoded_buffer_t&)>;
+    // before the scaler, that is slow: true = this one is not needed. From the same thread
+    using OnLeaveOut = std::function<bool(uint64_t index)>;
     using OnEnd = std::function<void(bool failed)>;    // after sendEnd(), or when the decoder gave up
 
     ~HwDecoder() { close(); }
-    bool open(Codec codec, OnPicture onPicture, OnEnd onEnd, OnRaw onRaw = nullptr);
+    bool open(Codec codec, OnPicture onPicture, OnEnd onEnd, OnRaw onRaw = nullptr, OnLeaveOut onLeaveOut = nullptr);
     bool feed(const uint8_t* data, size_t size, uint64_t index);    // waits while the input buffer is full
     bool sendEnd();
     void close();
@@ -57,6 +59,7 @@ private:
     bool mPacked = false;
     OnPicture mOnPicture;
     OnRaw mOnRaw;
+    OnLeaveOut mOnLeaveOut;
     OnEnd mOnEnd;
     std::thread mThread;
     std::atomic<bool> mStop{false};

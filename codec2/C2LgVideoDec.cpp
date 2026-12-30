@@ -483,6 +483,9 @@ bool C2LgVideoDec::startDecoder() {
         mEosIndex = kNone;
         mEosOut = {};
         mWaiting.clear();
+        mTimes.clear();
+        mCatchUp.start();
+        mLeftOut = 0;
         mBlocks.clear();
     }
     mSendConfig = true;
@@ -511,7 +514,8 @@ bool C2LgVideoDec::startDecoder() {
                              mFailed |= failed;
                              mCond.notify_all();
                          },
-                         mDirect ? o20n::HwDecoder::OnRaw([this](uint64_t i, const decoded_buffer_t& f) { return onRaw(i, f); }) : nullptr);
+                         mDirect ? o20n::HwDecoder::OnRaw([this](uint64_t i, const decoded_buffer_t& f) { return onRaw(i, f); }) : nullptr,
+                         [this](uint64_t i) { return leaveOut(i); });
 }
 
 void C2LgVideoDec::stopDecoder() {
@@ -573,6 +577,10 @@ void C2LgVideoDec::giveBack(uint64_t index, Out out) {
     ALOGW("nobody waits for picture %llu", (unsigned long long)index);
 }
 
+static int64_t nowUs() {
+    return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 void C2LgVideoDec::giveBackEmpty(uint64_t olderThan) {
     std::vector<uint64_t> lost;
     {
@@ -593,10 +601,11 @@ void C2LgVideoDec::setPool(const std::shared_ptr<C2BlockPool>& pool) {
     if (GetCodec2BlockPool(pool->getLocalId(), shared_from_this(), &mPool) != C2_OK || !mPool) mPool = pool;
 }
 
-c2_status_t C2LgVideoDec::fetch(C2BlockPool& pool, uint32_t w, uint32_t h, std::shared_ptr<C2GraphicBlock>* block) {
+c2_status_t C2LgVideoDec::fetch(C2BlockPool& pool, uint32_t w, uint32_t h, std::shared_ptr<C2GraphicBlock>* block, bool* waited) {
     while (true) {
         const c2_status_t err = pool.fetchGraphicBlock(w, h, HAL_PIXEL_FORMAT_YV12, kUsage, block);
         if (err != C2_BLOCKING) return err;    // that one took 10 ms
+        if (waited) *waited = true;
         std::lock_guard<std::mutex> l(mLock);
         if (mQuit) return C2_CANCELED;
     }
@@ -643,7 +652,8 @@ void C2LgVideoDec::onPicture(const o20n::Picture& p) {
     Out out;
     std::shared_ptr<C2GraphicBlock> block;
     const uint32_t w = (p.width + 1) & ~1, h = (p.height + 1) & ~1;
-    c2_status_t err = fetch(*pool, (w + 15) & ~15, h, &block);
+    bool waited = false;
+    c2_status_t err = fetch(*pool, (w + 15) & ~15, h, &block, &waited);
     if (err == C2_CANCELED) return;
     if (err == C2_OK) {
         C2GraphicView view = block->map().get();
@@ -665,7 +675,29 @@ void C2LgVideoDec::onPicture(const o20n::Picture& p) {
     } else {
         ALOGE("no buffer for a %dx%d picture: %d", p.width, p.height, err);
     }
+    {
+        std::lock_guard<std::mutex> l(mLock);
+        if (auto t = mTimes.find(p.index); t != mTimes.end()) mCatchUp.out(t->second, nowUs(), waited);
+    }
     done(p.index, std::move(out), p.width, p.height);
+}
+
+// The video is behind and this one would only cost time. Its job goes back empty. In the decoder's thread
+bool C2LgVideoDec::leaveOut(uint64_t index) {
+    {
+        std::lock_guard<std::mutex> l(mLock);
+        auto t = mTimes.find(index);
+        if (mQuit || t == mTimes.end() || !mWaiting.count(index) || index == mEosIndex || !mCatchUp.leaveOut(t->second)) return false;
+        mTimes.erase(t);
+        mWaiting.erase(index);
+        ++mGivingBack;
+        if (mLeftOut++ % 60 == 0) ALOGI("the video is behind, leaving out pictures (%u until now)", mLeftOut);
+    }
+    giveBack(index, {});
+    std::lock_guard<std::mutex> l(mLock);
+    --mGivingBack;
+    mCond.notify_all();
+    return true;
 }
 
 // The numbers of this picture, in mBlock. Without some the last ones stay, false: there were none yet. In the decoder's thread
@@ -819,7 +851,10 @@ void C2LgVideoDec::process(const std::unique_ptr<C2Work>& work, const std::share
     if (size) {
         {
             std::lock_guard<std::mutex> l(mLock);
+            if (mWaiting.empty()) mCatchUp.idle();
             mWaiting.insert(index);
+            mTimes[index] = work->input.ordinal.timestamp.peekll();
+            while (mTimes.size() > 256) mTimes.erase(mTimes.begin());    // jobs without a picture
             if (eos) mEosIndex = index;
             if (o20n::dolbyProfile(block)) mBlocks[index] = std::move(block);
             // of lost pictures, and nobody takes them when the app draws the pictures itself

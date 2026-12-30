@@ -13,6 +13,7 @@
 #include <SimpleC2Component.h>
 #include <SimpleC2Interface.h>
 
+#include "CatchUp.h"
 #include "DirectOut.h"
 #include "HwDecoder.h"
 
@@ -47,7 +48,8 @@ private:
     void onPicture(const o20n::Picture& p);
     bool onRaw(uint64_t index, const decoded_buffer_t& f);
     void setPool(const std::shared_ptr<C2BlockPool>& pool);
-    c2_status_t fetch(C2BlockPool& pool, uint32_t w, uint32_t h, std::shared_ptr<C2GraphicBlock>* block);
+    c2_status_t fetch(C2BlockPool& pool, uint32_t w, uint32_t h, std::shared_ptr<C2GraphicBlock>* block, bool* waited = nullptr);
+    bool leaveOut(uint64_t index);
     void done(uint64_t index, Out out, int width, int height);
     void setColours(const decoded_buffer_t::decoded_buffer_hdr& hdr, bool dolby = false);
     bool takeDolby(uint64_t index);
@@ -72,6 +74,9 @@ private:
     std::shared_ptr<C2BlockPool> mPool;
     uint32_t mTicketWidth = 0, mTicketHeight = 0;    // size of the small buffers
     std::set<uint64_t> mWaiting;    // sent to the decoder, no picture yet
+    std::map<uint64_t, int64_t> mTimes;    // of those in mWaiting, in the video, us
+    o20n::CatchUp mCatchUp;
+    uint32_t mLeftOut = 0;
     std::map<uint64_t, std::vector<uint8_t>> mBlocks;    // Dolby Vision: the numbers of those pictures
     int mGivingBack = 0;    // out of mWaiting, but Android does not have them yet: the end must not overtake them
     static constexpr uint64_t kNone = ~0ull;
