@@ -1,0 +1,2 @@
+# the GPU driver, see property.te
+get_prop({ surfaceflinger bootanim appdomain }, vendor_o20n_gpu_prop)

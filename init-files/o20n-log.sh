@@ -4,6 +4,9 @@
 # Never "sync" here: that waits for all of Android's data too, for minutes on a slow drive.
 L=/mnt/vendor/boot/logs; mkdir -p $L
 rm -rf $L/start-3; mv $L/start-2 $L/start-3; mv $L/start-1 $L/start-2; mkdir $L/start-1; cd $L/start-1 || exit 1
+# the home screen came with SELinux enforcing: the next start may do that again, see usb/start-android.sh
+[ -e $L/enforcing.try ] && [ "$(getprop ro.boot.selinux)" = enforcing ] && (
+  while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done; rm $L/enforcing.try; fsync $L ) &
 up() { read u rest < /proc/uptime; echo ${u%%.*}; }
 # how long to wait: $1 seconds in the first 3 minutes, then $2. Each write makes the reads of the apps wait, on a USB stick sometimes for seconds
 pause() { [ $(up) -lt 180 ] && echo $1 || echo $2; }

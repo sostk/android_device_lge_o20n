@@ -46,6 +46,10 @@ It takes only USB drives, never the PC's own disks.
 
        ./run-from-pc.sh <TV address> minutes=15
 
+With `enforcing` SELinux really forbids what the rules don't allow, else it only writes it to the log. Not tried on the TV yet. If such a start
+doesn't get to the home screen, the next ones are without it again until you ask for `enforcing` once more. For every start: an empty
+file `enforcing` next to `run.sh`.
+
 The screen goes black, then come the kernel's messages and the boot animation. The home screen is there after about 75 seconds, the very first start takes longer.
 
 If SSH uses a key: `KEY=~/.ssh/<file> ./run-from-pc.sh ...`. Without a PC, as root on the TV: `sh /tmp/usb/sda/sda1/run.sh`, with the same options.

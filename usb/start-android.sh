@@ -14,7 +14,10 @@ kept() { for w in $(cat "${CMDLINE:-/proc/cmdline}"); do case "$w" in hma=*|hma.
 # nouserinit: LG starts USB only when webOS asks for it. panic=15: back to webOS after a crash
 # the TV's full name for Android's "About" page, e.g. OLED65C1PTB
 model() { for w in $(cat "${CMDLINE:-/proc/cmdline}"); do case "$w" in modelName=*[!A-Za-z0-9=-]*) ;; modelName=?*) printf 'androidboot.o20n.model=%s ' "${w#*=}";; esac; done; }
-line() { echo "$(kept)$(model)noresume c1boot nouserinit panic=15 loglevel=7 androidboot.hardware=o20n androidboot.boot_devices=any androidboot.selinux=permissive lg1k.de_keep=1 ${EXTRA:-}"; }
+# SELinux only writes down what it would forbid, unless SE=enforcing or a file "enforcing" is on this drive. If such a start doesn't
+# get to the home screen, logs/enforcing.try stays (init-files/o20n-log.sh deletes it) and the next starts are permissive again
+selinux() { { [ "${SE:-}" = enforcing ] || [ -e "$HERE/enforcing" ]; } && [ ! -e "$HERE/logs/enforcing.try" ] && echo enforcing || echo permissive; }
+line() { echo "$(kept)$(model)noresume c1boot nouserinit panic=15 loglevel=7 androidboot.hardware=o20n androidboot.boot_devices=any androidboot.selinux=$(selinux) lg1k.de_keep=1 ${EXTRA:-}"; }
 DEV=$(df "$HERE" | tail -1 | awk '{print $1}'); DISK=$(echo "${DEV##*/}" | sed 's/[0-9]*$//')
 # webOS's own kernel leaves the name out of uevent, but webOS makes links with the names
 LINKS=${LINKS:-/dev/disk/by-partlabel}
@@ -40,7 +43,8 @@ cmdline) line;;
 load)
   check || exit 1
   ./kexec -c -l Image --initrd="${RD:-ramdisk.img}" --command-line="$(line)" || { echo "load failed"; exit 1; }
-  echo "loaded: $(cat $SYS/kernel/kexec_loaded)";;
+  echo "loaded: $(cat $SYS/kernel/kexec_loaded), SELinux $(selinux)"
+  [ "$(selinux)" = enforcing ] && : > /tmp/android-enforcing || rm -f /tmp/android-enforcing;;
 unload) ./kexec -c -u; echo "loaded: $(cat $SYS/kernel/kexec_loaded)";;
 go)
   [ "$2" = AT-THE-TV ] || { echo "only with someone next to the TV: sh start-android.sh go AT-THE-TV"; exit 1; }
@@ -60,7 +64,8 @@ go)
     $T 15 rmmod $m; echo "rmmod $m: $?"
   done
   if left | grep wlan; then echo "Wi-Fi is still loaded, not starting"; systemctl start $U; cp /tmp/android-go.log "$HERE/logs/go.log"; exit 1; fi
-  mkdir -p "$HERE/logs"; cp /tmp/android-go.log "$HERE/logs/go.log"
+  mkdir -p "$HERE/logs"; [ -e /tmp/android-enforcing ] && : > "$HERE/logs/enforcing.try"
+  cp /tmp/android-go.log "$HERE/logs/go.log"
   sync; echo s > /proc/sysrq-trigger; sleep 2; echo u > /proc/sysrq-trigger; sleep 3   # all file systems to read-only
   exec /tmp/kexec -e;;
 *) sed -n 2,7p "$0"; exit 1;;

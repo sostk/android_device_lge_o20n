@@ -1,6 +1,6 @@
 #!/bin/bash
 # Start Android on the TV from a PC in the same network. The TV runs webOS, is rooted with SSH on, and has the USB drive plugged in.
-#   ./run-from-pc.sh <TV address> [no-dolby] [skip-setup] [minutes=N] [check]        options: see run.sh
+#   ./run-from-pc.sh <TV address> [no-dolby] [skip-setup] [enforcing] [minutes=N] [check]        options: see run.sh
 # KEY=<file> for another SSH key.
 set -u; TV=${1:-}; [[ $TV =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || { sed -n 2,4p "$0"; exit 1; }; shift
 for a in "$@"; do [[ $a =~ ^(no-dolby|skip-setup|check|minutes=[1-9][0-9]{0,3})$ ]] || { echo "wrong: $a"; exit 1; }; done
