@@ -107,6 +107,9 @@ PRODUCT_PACKAGES += HdmiInputs HomeRowOverlay
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.hdmi.cec.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.hdmi.cec.xml
 
+# "webOS" on the home screen: back to webOS (switch/, with the app for webOS that starts Android)
+PRODUCT_PACKAGES += SwitchToWebos
+
 # the antenna socket (tv/), and the app that shows it
 PRODUCT_PACKAGES += AntennaTv LiveTv
 

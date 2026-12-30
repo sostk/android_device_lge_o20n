@@ -73,7 +73,14 @@ If SSH uses a key: `KEY=~/.ssh/<file> ./run-from-pc.sh ...`. Without a PC, as ro
 
 ## Back to webOS
 
-Restart from Android's power menu. Android only comes back when you start it again from webOS (step 3).
+Open the "webOS" app in Android, or restart from Android's power menu. Android only comes back when you start it again from webOS
+(step 3, or with the app below).
+
+### Start Android with an app in webOS
+
+`switch/webos` is an app for webOS that does step 3 with one button. It needs the Homebrew Channel with root access and is the only
+part that is stored on the TV itself, as a normal app of a few KB that can be removed like any other. It isn't started by itself.
+Pack it with `ares-package switch/webos`.
 
 ## A newer build
 

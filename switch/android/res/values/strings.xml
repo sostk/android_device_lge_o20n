@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">webOS</string>
+    <string name="question">Switch to webOS?</string>
+    <string name="text">Android closes and the TV starts again with webOS. The screen is black for a moment. Your apps and settings in Android stay.</string>
+    <string name="yes">Switch</string>
+    <string name="no">Cancel</string>
+    <string name="failed">Android could not switch. Restart the TV instead.</string>
+</resources>

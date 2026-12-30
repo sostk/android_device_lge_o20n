@@ -1,0 +1,12 @@
+// "webOS" on the home screen: ends Android, the TV starts again with webOS. The way back is the app in ../webos
+android_app {
+    name: "SwitchToWebos",
+    srcs: ["src/**/*.java"],
+    resource_dirs: ["res"],
+    sdk_version: "system_current",
+    certificate: "platform",
+    system_ext_specific: true,
+    dex_preopt: {
+        enabled: true,
+    },
+}
