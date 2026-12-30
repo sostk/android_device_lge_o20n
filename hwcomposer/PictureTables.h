@@ -10,19 +10,41 @@
 #include <stdint.h>
 
 #include <chrono>
+#include <condition_variable>
 #include <mutex>
 #include <string>
+#include <thread>
 
+#include "ContrastCurve.h"
 #include "Hdr.h"
 
-// from tuning/: twelve numbers for normal pictures and twelve for HDR, see PictureTables::Levels
+// from tuning/: thirteen numbers for normal pictures and thirteen for HDR, see PictureTables::Levels
 #define PICTURE_PROPERTY "persist.vendor.o20n.picture"
-// and twelve for Dolby Vision, a property has no room for all
+// and thirteen for Dolby Vision, a property has no room for all
 #define PICTURE_DOLBY_PROPERTY "persist.vendor.o20n.picture_dolby"
 // for tuning/: the Range that is on the screen
 #define PICTURE_RANGE_PROPERTY "vendor.o20n.picture_range"
 // for its badge: 0: normal, 1: HDR10, 2: HLG, 3: Dolby Vision
 #define PICTURE_KIND_PROPERTY "vendor.o20n.picture_kind"
+
+// Dynamic contrast for what is on the video plane, as long as something is there. See ContrastCurve.h
+class Contrast {
+public:
+    ~Contrast() { stop(); }
+    // hdr: see PictureTables::Source, fast too
+    void start(int hdr, bool fast, int level);
+    void stop();
+
+private:
+    static const ContrastFile* file();
+    void run(int picture, int hdr);
+
+    ContrastCurve mCurve;   // goes on where it was, like webOS
+    std::thread mThread;
+    std::mutex mLock;
+    std::condition_variable mWake;
+    bool mStop = false;
+};
 
 class PictureTables {
 public:
@@ -44,13 +66,17 @@ public:
         int temperature;                                    // -50 warm to 50 cool
         int gamma;                                          // 0: low, 1: medium, 2: high 1, 3: high 2
         int light;                                          // 0 to 100, how bright the screen is
+        int contrastLevel;                                  // dynamic contrast. 0: off, 1: low, 2: medium, 3: high
         bool operator==(const Levels&) const = default;
     };
     ~PictureTables();
     // as often as wanted, it only does something after a change
     void update(const Source& source);
     // nothing is shown any more
-    void forget() { mSent = false; }
+    void forget() {
+        mSent = false;
+        mContrast.stop();
+    }
 
     static bool parse(const char* text, Levels* levels, int count);
     // what tuning/ wants now, or webOS's standard mode. text: the last one that was seen
@@ -70,6 +96,7 @@ private:
     std::string mText;
     Levels mLevels[RANGES];
     bool mSent = false;
+    Contrast mContrast;
     Source mSource;
     Levels mAt;
     int mResets = 0;

@@ -38,5 +38,6 @@ cc_binary {
     cflags: [
         "-Wall",
         "-Werror",
+        "-ffp-contract=off",    // ContrastCurve.h rounds like webOS
     ],
 }

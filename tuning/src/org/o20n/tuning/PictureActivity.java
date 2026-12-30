@@ -32,7 +32,10 @@ public class PictureActivity extends RowsActivity {
     void addRows() {
         mMode = row(R.string.picture_mode, this::stepMode, () -> stepMode(1));
         addRow(Picture.Value.LIGHT);
-        for (Picture.Value v : Picture.Value.values()) if (v != Picture.Value.LIGHT) addRow(v);
+        for (Picture.Value v : Picture.Value.values()) {
+            if (v != Picture.Value.LIGHT && v != Picture.Value.DYNAMIC_CONTRAST) addRow(v);
+            if (v == Picture.Value.CONTRAST) addRow(Picture.Value.DYNAMIC_CONTRAST);
+        }
         mComfort = row(R.string.eye_comfort, by -> switchComfort(), this::switchComfort);
         mShape = row(R.string.shape, null, () -> startActivity(new Intent(this, ShapeActivity.class)));
         row(R.string.use_for_all, null, () -> {

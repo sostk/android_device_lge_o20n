@@ -25,12 +25,14 @@
 #include <vector>
 
 namespace {
-constexpr char kDevice[] = "/dev/video50", kFile[] = "/vendor/etc/picture.bin", kWhite[] = "/vendor/etc/white-balance.txt", kCount[] = "/sys/module/o20n_picture/parameters/resets";
+constexpr char kDevice[] = "/dev/video50", kFile[] = "/vendor/etc/picture.bin", kContrastFile[] = "/vendor/etc/contrast.bin", kWhite[] = "/vendor/etc/white-balance.txt", kCount[] = "/sys/module/o20n_picture/parameters/resets";
 constexpr auto kLookEvery = std::chrono::milliseconds(250);
 
 // LG's additions to V4L2, linux/v4l2-ext/v4l2-controls-ext.h
 constexpr uint32_t kVpq = V4L2_CID_USER_BASE + 0x3000 + 0x400;
 constexpr uint32_t kValues = kVpq + 1, kSharpness = kVpq + 2, kNoise = kVpq + 7, kMpegNoise = kVpq + 8, kDecontour = kVpq + 34;
+constexpr uint32_t kSeen = kVpq + 3, kContrast = kVpq + 4, kCurve = kVpq + 5, kColourGain = kVpq + 16, kLocalTable = kVpq + 23, kLocal = kVpq + 24;
+constexpr auto kContrastEvery = std::chrono::milliseconds(30);  // webOS's
 constexpr uint32_t kGamma = kVpq + 11, kTemperature = kVpq + 18;
 constexpr int kSteps = 1024, kFull = 32767, kAsItIs = 192;
 constexpr uint16_t kFromHdmi = 5, kFromFilm = 10;
@@ -40,12 +42,13 @@ constexpr int kKinds = 4, kSizes[kKinds] = {980, 648, 216, 672}, kLevels[kKinds]
 struct pq_data { uint32_t version, length, window; const void* data; };
 struct pq_table { uint16_t head[4]; const void* data; };
 struct pq_values { int32_t shown[4], chip[4]; };
+struct pq_contrast { uint16_t level; const void* data; };
 struct pq_gamma { uint32_t steps; const uint32_t* colour[3]; };
-static_assert(sizeof(pq_data) == 24 && sizeof(pq_table) == 16 && sizeof(pq_values) == 32 && sizeof(pq_gamma) == 32);
+static_assert(sizeof(pq_data) == 24 && sizeof(pq_table) == 16 && sizeof(pq_values) == 32 && sizeof(pq_gamma) == 32 && sizeof(pq_contrast) == 16);
 
 // what webOS starts with, until tuning/ says something: standard, standard and "Cinema Home"
 constexpr PictureTables::Levels kStandard[PictureTables::RANGES] = {
-        {95, 50, 55, 0, 25, 1, 1, 1, 1, 20, 2, 80}, {100, 50, 65, 0, 25, 1, 1, 1, 1, 20, 1, 100}, {100, 50, 50, 0, 20, 1, 1, 1, 1, -50, 1, 100}};
+        {95, 50, 55, 0, 25, 1, 1, 1, 1, 20, 2, 80, 1}, {100, 50, 65, 0, 25, 1, 1, 1, 1, 20, 1, 100, 1}, {100, 50, 50, 0, 20, 1, 1, 1, 1, -50, 1, 100, 0}};
 }  // namespace
 
 // picture.bin, made with LG's own library for the 65 inch C1
@@ -76,6 +79,102 @@ struct PictureTables::File {
     }
 };
 
+namespace {
+// stays mapped, it is needed as long as the process lives
+template <typename T>
+const T* map(const char* name) {
+    const int fd = ::open(name, O_RDONLY | O_CLOEXEC);
+    struct stat s = {};
+    void* p = MAP_FAILED;
+    if (fd >= 0 && !fstat(fd, &s) && s.st_size >= (off_t)sizeof(T)) p = mmap(nullptr, s.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    if (fd >= 0) close(fd);
+    if (p != MAP_FAILED && !static_cast<T*>(p)->good(s.st_size)) {
+        munmap(p, s.st_size);
+        p = MAP_FAILED;
+    }
+    if (p == MAP_FAILED) ALOGE("%s isn't usable, the driver keeps its own values", name);
+    return p == MAP_FAILED ? nullptr : static_cast<const T*>(p);
+}
+
+int control(int picture, unsigned long how, uint32_t id, uint32_t version, void* data, uint32_t size) {
+    pq_data d = {version, size, 0, data};
+    v4l2_ext_control c = {};
+    c.id = id;
+    c.size = sizeof(d);
+    c.string = reinterpret_cast<char*>(&d);
+    v4l2_ext_controls all = {};
+    all.ctrl_class = V4L2_CTRL_CLASS_USER;
+    all.count = 1;
+    all.controls = &c;
+    // these drivers answer some errors with positive numbers
+    const int r = TEMP_FAILURE_RETRY(ioctl(picture, how, &all));
+    if (r) ALOGE("picture, control 0x%x: %d %s", id, r, r < 0 ? strerror(errno) : "");
+    return r;
+}
+}  // namespace
+
+const ContrastFile* Contrast::file() {
+    static const ContrastFile* const f = map<ContrastFile>(kContrastFile);
+    return f;
+}
+
+void Contrast::start(int hdr, bool fast, int level) {
+    stop();
+    const ContrastFile* f = file();
+    const int picture = f ? ::open(kDevice, O_RDWR | O_CLOEXEC) : -1;
+    if (picture < 0) return;
+    const ContrastFile::Table& t = f->table(hdr, fast, level);
+    // what stays the same. The last three numbers are the picture mode, webOS's standard, and two for a curve that isn't used here
+    struct { uint8_t control[14]; uint16_t mode; uint8_t hue, saturation; } chip = {{}, 1, 255, 64};
+    static_assert(sizeof(chip) == 18);
+    memcpy(chip.control, t.control, sizeof(chip.control));
+    pq_contrast contrast = {(uint16_t)level, &chip};
+    bool ok = !control(picture, VIDIOC_S_EXT_CTRLS, kLocalTable, 1, const_cast<uint8_t*>(t.localTable), sizeof(t.localTable));
+    ok = ok && !control(picture, VIDIOC_S_EXT_CTRLS, kContrast, 0x30, &contrast, sizeof(contrast));
+    ok = ok && !control(picture, VIDIOC_S_EXT_CTRLS, kLocal, 1, const_cast<uint8_t*>(t.local), sizeof(t.local));
+    ALOGI("dynamic contrast %d%s", level, ok ? "" : ", refused");
+    if (!ok) {
+        ::close(picture);
+        return;
+    }
+    mCurve.use(f, &t, level);
+    mThread = std::thread([=, this] { run(picture, hdr); });
+}
+
+void Contrast::stop() {
+    if (!mThread.joinable()) return;
+    {
+        std::lock_guard<std::mutex> l(mLock);
+        mStop = true;
+    }
+    mWake.notify_one();
+    mThread.join();
+    mStop = false;
+}
+
+void Contrast::run(int picture, int hdr) {
+    pthread_setname_np(pthread_self(), "contrast");
+    ContrastCurve::Curve sent = {}, now = {};
+    int sentGain = -1, gain = 0;
+    std::unique_lock<std::mutex> l(mLock);
+    do {
+        ContrastCurve::Seen seen = {};
+        if (control(picture, VIDIOC_G_EXT_CTRLS, kSeen, 1, &seen, sizeof(seen))) break;
+        if (seen.peakHigh >= 0) {   // else the driver couldn't count
+            mCurve.next(seen, hdr > 1, &now, &gain);
+            if (!(now == sent) && control(picture, VIDIOC_S_EXT_CTRLS, kCurve, 0x30, &now, sizeof(now))) break;
+            sent = now;
+            v4l2_control c = {kColourGain, gain};
+            if (gain != sentGain && ioctl(picture, VIDIOC_S_CTRL, &c)) {
+                ALOGE("dynamic contrast stops, the colour gain is refused: %s", strerror(errno));
+                break;
+            }
+            sentGain = gain;
+        }
+    } while (!mWake.wait_for(l, kContrastEvery, [this] { return mStop; }));
+    ::close(picture);
+}
+
 PictureTables::~PictureTables() {
     if (mPicture >= 0) close(mPicture);
     if (mCount >= 0) close(mCount);
@@ -94,24 +193,12 @@ bool PictureTables::open() {
 }
 
 const PictureTables::File* PictureTables::file() {
-    static const File* const f = [] {
-    const int fd = ::open(kFile, O_RDONLY | O_CLOEXEC);
-    struct stat s = {};
-    void* p = MAP_FAILED;
-    if (fd >= 0 && !fstat(fd, &s) && s.st_size >= (off_t)sizeof(File)) p = mmap(nullptr, s.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
-    if (fd >= 0) close(fd);
-    if (p != MAP_FAILED && !static_cast<File*>(p)->good(s.st_size)) {
-        munmap(p, s.st_size);
-        p = MAP_FAILED;
-    }
-    if (p == MAP_FAILED) ALOGE("%s isn't usable, the picture keeps the driver's own values", kFile);
-    return p == MAP_FAILED ? nullptr : static_cast<const File*>(p);
-    }();
+    static const File* const f = map<File>(kFile);
     return f;
 }
 
 bool PictureTables::parse(const char* text, Levels* levels, int count) {
-    static constexpr int kLow[] = {0, 0, 0, -50, 0, 0, 0, 0, 0, -70, 0, 0}, kHigh[] = {100, 100, 100, 50, 50, 3, 3, 3, 3, 50, 3, 100};
+    static constexpr int kLow[] = {0, 0, 0, -50, 0, 0, 0, 0, 0, -70, 0, 0, 0}, kHigh[] = {100, 100, 100, 50, 50, 3, 3, 3, 3, 50, 3, 100, 3};
     constexpr int n = std::size(kLow);
     int all[RANGES * n];
     for (int i = 0; i < count * n; i++) {
@@ -145,19 +232,7 @@ int PictureTables::resets() {
 }
 
 bool PictureTables::send(int picture, uint32_t id, const void* data, uint32_t size) {
-    pq_data d = {1, size, 0, data};
-    v4l2_ext_control c = {};
-    c.id = id;
-    c.size = sizeof(d);
-    c.string = reinterpret_cast<char*>(&d);
-    v4l2_ext_controls all = {};
-    all.ctrl_class = V4L2_CTRL_CLASS_USER;
-    all.count = 1;
-    all.controls = &c;
-    // these drivers answer some errors with positive numbers
-    const int r = TEMP_FAILURE_RETRY(ioctl(picture, VIDIOC_S_EXT_CTRLS, &all));
-    if (r) ALOGE("picture, control 0x%x: %d %s", id, r, r < 0 ? strerror(errno) : "");
-    return !r;
+    return !control(picture, VIDIOC_S_EXT_CTRLS, id, 1, const_cast<void*>(data), size);
 }
 
 bool PictureTables::sendTable(uint32_t id, const uint16_t head[4], int kind, int level, const uint16_t* index) {
@@ -197,6 +272,7 @@ void PictureTables::update(const Source& s) {
     for (int i = 0; i < 4; i++) v.chip[i] = mFile->chip[hdr][s.wide][i][v.shown[i] + (i == 3 ? 50 : 0)];
     ok &= send(mPicture, kValues, &v, sizeof(v));
 
+    mContrast.start(hdr, s.fast, l.contrastLevel);
     const auto took = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - now);
     ALOGI("picture values for %s, %d lines%s%s, HDR %d%s: %d %d %d %d, sharpness %d %d, noise %d %d %d%s, reset %d, %d us", s.film ? "a film" : "HDMI", s.height,
           s.interlaced ? " interlaced" : "", s.fast ? ", fast" : "", hdr, s.wide ? ", wide" : "", l.contrast, l.brightness, l.colour, l.tint, l.sharpness,
