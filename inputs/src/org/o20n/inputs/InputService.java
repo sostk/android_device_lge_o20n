@@ -71,6 +71,9 @@ public class InputService extends TvInputService {
                 @Override
                 public void onStreamConfigChanged(TvStreamConfig[] configs) {
                     mConfigs = configs;
+                    // what was open ended with the old configs. Android only forgets it with this call: without it
+                    // connect() fails, and a device that wakes up stays black
+                    if (mHardware != null) mHardware.setSurface(null, null);
                     connect();
                 }
             });
