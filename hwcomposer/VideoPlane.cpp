@@ -23,8 +23,9 @@ constexpr char kWindowDevice[] = "/dev/video30";    // window 0, the whole scree
 constexpr unsigned int kWindowPort = 0;
 // the TV counts its windows in pixels of the panel, whatever size the menus have
 constexpr int kPanelWidth = 3840, kPanelHeight = 2160;
-// With half pictures the display's clock and the video's are never quite the same, and nothing keeps them together. Usually one
-// waits at most. When it is more, one is left out, else they would become more and more, and the decoder needs their memory again
+// The display's clock and Android's are never quite the same, and nothing keeps them together: with 60 pictures a second, or with
+// half pictures, one waits usually. When it is more, one is left out. Else they would become more and more, the video would fall
+// behind its sound, and the decoder needs their memory again
 constexpr int kMostWaiting = 1;
 // Android already waited for the right moment, so every picture may come at once
 constexpr int kAtOnce = 60 << 16 | 1;
@@ -194,7 +195,7 @@ bool VideoPlane::show(const VideoTicket& t, const hwc_frect_t& from, const hwc_r
         setRate(t);
         setTables(t);
         int waiting = 0;
-        if (mInterlaced && mNumber && !newSize && CALL(mVo, VO_GET_DISPLAYING_QUEUE_SIZE, &waiting) >= 0 && waiting > kMostWaiting) {
+        if (mNumber && !newSize && CALL(mVo, VO_GET_DISPLAYING_QUEUE_SIZE, &waiting) >= 0 && waiting > kMostWaiting) {
             mNumber = t.number;
             return true;
         }
