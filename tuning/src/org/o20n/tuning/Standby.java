@@ -23,7 +23,7 @@ final class Standby {
     private static final String DIR = "/sys/module/o20n_standby/parameters/";
     private static final String KEY_MODE = "mode";
     private static final String KEY_HOURS = "hours";
-    static final int NOTHING = 0;    // Android's screen is off, the panel shows black
+    static final int NOTHING = 0;    // Android's screen is off, but the panel may keep the last picture
     static final int BLACK = 1;      // the same as webOS's "Screen off"
     static final int SLEEP = 2;      // only the memory keeps its power
     static final int[] HOURS = {0, 1, 2, 4, 8};    // until the TV switches off, 0: never
@@ -56,7 +56,7 @@ final class Standby {
     }
 
     static int mode(Context context) {
-        int mode = saved(context).getInt(KEY_MODE, NOTHING);
+        int mode = saved(context).getInt(KEY_MODE, BLACK);
         return mode == SLEEP && !canSleep() ? BLACK : Math.max(NOTHING, Math.min(SLEEP, mode));
     }
 

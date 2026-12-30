@@ -23,6 +23,8 @@ Changes to Android itself are in `patches/`, the name starts with the folder the
 
 `model-name` shows the TV's full name and size on the "About" page. `usb/start-android.sh` takes the name from webOS's boot settings.
 
+`frameworks_native-pointer-follows-hand` adds two settings for `LG_Magic_Remote.idc`: no acceleration, and no waking up when the remote only moves.
+
 `pair-magic-remote` shows the Magic Remote on the "Add accessory" page: it doesn't say what kind of device it is, only its name does.
 
 The three `code-list` patches point the build to `profiles/`, see [memory](memory.md).

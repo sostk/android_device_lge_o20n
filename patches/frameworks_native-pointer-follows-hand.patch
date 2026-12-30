@@ -1,24 +1,36 @@
 diff --git a/services/inputflinger/reader/mapper/CursorInputMapper.cpp b/services/inputflinger/reader/mapper/CursorInputMapper.cpp
-index b33659c..368d13b 100644
+index b33659c..4c6b426 100644
 --- a/services/inputflinger/reader/mapper/CursorInputMapper.cpp
 +++ b/services/inputflinger/reader/mapper/CursorInputMapper.cpp
-@@ -183,6 +183,7 @@ CursorInputMapper::Parameters CursorInputMapper::computeParameters(
+@@ -183,6 +183,8 @@ CursorInputMapper::Parameters CursorInputMapper::computeParameters(
      }
  
      parameters.orientationAware = config.getBool("cursor.orientationAware").value_or(false);
 +    parameters.acceleration = config.getBool("cursor.acceleration").value_or(true);
++    parameters.wakeOnMove = config.getBool("cursor.wakeOnMove").value_or(true);
  
      parameters.hasAssociatedDisplay = false;
      if (parameters.mode == Parameters::Mode::POINTER || parameters.orientationAware) {
-@@ -197,6 +198,7 @@ void CursorInputMapper::dumpParameters(std::string& dump) {
+@@ -197,6 +199,8 @@ void CursorInputMapper::dumpParameters(std::string& dump) {
                           toString(mParameters.hasAssociatedDisplay));
      dump += StringPrintf(INDENT4 "Mode: %s\n", ftl::enum_string(mParameters.mode).c_str());
      dump += StringPrintf(INDENT4 "OrientationAware: %s\n", toString(mParameters.orientationAware));
 +    dump += StringPrintf(INDENT4 "Acceleration: %s\n", toString(mParameters.acceleration));
++    dump += StringPrintf(INDENT4 "WakeOnMove: %s\n", toString(mParameters.wakeOnMove));
  }
  
  std::list<NotifyArgs> CursorInputMapper::reset(nsecs_t when) {
-@@ -483,6 +485,7 @@ void CursorInputMapper::configureOnChangePointerSpeed(const InputReaderConfigura
+@@ -309,7 +313,8 @@ std::list<NotifyArgs> CursorInputMapper::sync(nsecs_t when, nsecs_t readTime) {
+     // the device in your pocket.
+     // TODO: Use the input device configuration to control this behavior more finely.
+     uint32_t policyFlags = 0;
+-    if ((buttonsPressed || moved || scrolled) && getDeviceContext().isExternal()) {
++    if ((buttonsPressed || (moved && mParameters.wakeOnMove) || scrolled) &&
++        getDeviceContext().isExternal()) {
+         policyFlags |= POLICY_FLAG_WAKE;
+     }
+ 
+@@ -483,6 +488,7 @@ void CursorInputMapper::configureOnChangePointerSpeed(const InputReaderConfigura
          mWheelYVelocityControl.setParameters(FLAT_VELOCITY_CONTROL_PARAMS);
      } else {
          mPointerVelocityControl.setAccelerationEnabled(
@@ -27,15 +39,17 @@ index b33659c..368d13b 100644
                          mDisplayId.value_or(ui::LogicalDisplayId::INVALID)) == 0);
          mPointerVelocityControl.setCurve(
 diff --git a/services/inputflinger/reader/mapper/CursorInputMapper.h b/services/inputflinger/reader/mapper/CursorInputMapper.h
-index 8319922..911b72d 100644
+index 8319922..fa6c821 100644
 --- a/services/inputflinger/reader/mapper/CursorInputMapper.h
 +++ b/services/inputflinger/reader/mapper/CursorInputMapper.h
-@@ -87,6 +87,8 @@ private:
+@@ -87,6 +87,10 @@ private:
          Mode mode;
          bool hasAssociatedDisplay;
          bool orientationAware;
 +        // false for a pointer that follows the hand, like the remote of a TV
 +        bool acceleration;
++        // false when it also moves while somebody only presses the power button
++        bool wakeOnMove;
      } mParameters;
  
      CursorButtonAccumulator mCursorButtonAccumulator;
