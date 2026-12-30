@@ -691,6 +691,14 @@ static void volume_changed(struct o20n_audio* dev) {
     mixer_close(mixer);
 }
 
+/* For the next start. Android sends every setting again when it starts, and writing one waits for the USB stick: once
+ * that took more than 5 s, and Android ended the sound service. So only what is new is written. */
+static void remember(const char* property, const char* text) {
+    char now[PROPERTY_VALUE_MAX];
+    property_get(property, now, "");
+    if (strcmp(now, text)) property_set(property, text);
+}
+
 static int adev_set_parameters(struct audio_hw_device* device, const char* kvpairs) {
     struct o20n_audio* dev = (struct o20n_audio*)device;
     struct str_parms* parms = str_parms_create_str(kvpairs);
@@ -704,7 +712,7 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
             pthread_mutex_lock(&dev->tone_lock);
             dev->tone = tone;
             pthread_mutex_unlock(&dev->tone_lock);
-            property_set(TONE_PROPERTY, text); /* for the next start */
+            remember(TONE_PROPERTY, text); /* for the next start */
         } else {
             ALOGE("wrong sound settings \"%s\"", text);
             ret = -EINVAL;
@@ -728,7 +736,7 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
                 }
             }
             pthread_mutex_unlock(&dev->lock);
-            property_set(MODE_PROPERTY, text);
+            remember(MODE_PROPERTY, text);
         } else {
             ALOGE("wrong sound mode \"%s\"", text);
             ret = -EINVAL;
@@ -742,7 +750,7 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
                 volume_changed(dev);
             }
             pthread_mutex_unlock(&dev->lock);
-            property_set(CURVE_PROPERTY, text);
+            remember(CURVE_PROPERTY, text);
         } else {
             ALOGE("wrong volume control \"%s\"", text);
             ret = -EINVAL;
@@ -754,7 +762,7 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
             dev->volume = n;
             volume_changed(dev);
             pthread_mutex_unlock(&dev->lock);
-            property_set(VOLUME_PROPERTY, text);
+            remember(VOLUME_PROPERTY, text);
         } else {
             ret = -EINVAL;
         }
@@ -779,7 +787,7 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
         n = dev->headphones_db;
         if (output_parse(text, &dev->local, &dev->headphones_db)) {
             output_changed(dev, n);
-            property_set(OUTPUT_PROPERTY, text);
+            remember(OUTPUT_PROPERTY, text);
         } else {
             ret = -EINVAL;
         }
@@ -790,26 +798,26 @@ static int adev_set_parameters(struct audio_hw_device* device, const char* kvpai
             pthread_mutex_lock(&dev->lock);
             dev->digital = n; /* input_look() sees it */
             pthread_mutex_unlock(&dev->lock);
-            property_set(DIGITAL_PROPERTY, text);
+            remember(DIGITAL_PROPERTY, text);
         } else {
             ret = -EINVAL;
         }
     }
     if (str_parms_get_str(parms, DOLBY_KEY, text, sizeof(text)) >= 0) {
-        if (number_parse(text, 15, &n)) property_set(DOLBY_PROPERTY, text);
+        if (number_parse(text, 15, &n)) remember(DOLBY_PROPERTY, text);
         else ret = -EINVAL;
     }
     if (str_parms_get_str(parms, SHAPE_KEY, text, sizeof(text)) >= 0) {
         if (text[strspn(text, "abcdefghijklmnopqrstuvwxyz0123456789,-")]) ret = -EINVAL;
-        else property_set(SHAPE_PROPERTY, text);
+        else remember(SHAPE_PROPERTY, text);
     }
     if (str_parms_get_str(parms, PICTURE_KEY, text, sizeof(text)) >= 0) {
         if (text[strspn(text, "0123456789,-")]) ret = -EINVAL;
-        else property_set(PICTURE_PROPERTY, text);
+        else remember(PICTURE_PROPERTY, text);
     }
     if (str_parms_get_str(parms, PICTURE_DOLBY_KEY, text, sizeof(text)) >= 0) {
         if (text[strspn(text, "0123456789,-")]) ret = -EINVAL;
-        else property_set(PICTURE_DOLBY_PROPERTY, text);
+        else remember(PICTURE_DOLBY_PROPERTY, text);
     }
     str_parms_destroy(parms);
     return ret;
