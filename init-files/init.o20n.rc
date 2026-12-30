@@ -121,6 +121,10 @@ on boot
     exec u:r:vendor_modprobe:s0 root root -- /vendor/bin/insmod /vendor/lib/modules/linux_hld_module.ko
     start o20n_hdcp
 
+# a real standby takes the keys out of the chip
+on property:vendor.o20n.wakes=*
+    start o20n_hdcp
+
 service o20n_hdcp /vendor/bin/o20n-hdcp load
     user system
     group system

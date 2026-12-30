@@ -275,6 +275,13 @@ private:
     static int32_t setPowerMode(hwc2_device_t* d, hwc2_display_t display, int32_t mode) {
         Composer& c = of(d);
         const int32_t e = c.base<HWC2_PFN_SET_POWER_MODE>(HWC2_FUNCTION_SET_POWER_MODE)(d, display, mode);
+        if (!e && mode != HWC2_POWER_MODE_OFF && c.mStandby.slept()) {
+            c.mColours.again();
+            c.mProtection.again();
+            c.mClock.again();
+            // for the sound and the HDMI keys
+            property_set("vendor.o20n.wakes", std::to_string(++c.mSlept).c_str());
+        }
         if (!e) c.mStandby.screen(mode != HWC2_POWER_MODE_OFF);
         return e;
     }
@@ -358,6 +365,7 @@ private:
     VideoPlane mPlane;
     HdmiInput mInput;
     Standby mStandby;
+    int mSlept = property_get_int32("vendor.o20n.wakes", 0);
     PanelClock mClock;
     const bool mDirect;
     const bool mHdr;            // films in HDR go to the panel as HDR

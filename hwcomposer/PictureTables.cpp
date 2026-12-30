@@ -312,6 +312,12 @@ void ScreenColours::video(Hdr::Type type) {
     property_set(PICTURE_KIND_PROPERTY, std::to_string(kind).c_str());
 }
 
+void ScreenColours::again() {
+    std::lock_guard<std::mutex> l(mLock);
+    mSent = false;
+    set();
+}
+
 void ScreenColours::update() {
     std::lock_guard<std::mutex> l(mLock);
     set();
@@ -331,9 +337,11 @@ void ScreenColours::set() {
         }
         if (n == 9) memcpy(mGain, g, sizeof(mGain));
         else ALOGE("%s isn't usable, white isn't neutral", kWhite);
+    }
+    if (mPicture >= 0 && !mSent) {
         // the other place where webOS could change the colours stays neutral
         static constexpr uint16_t kNeutral[6] = {kAsItIs, kAsItIs, kAsItIs, 64, 64, 64};
-        if (mPicture >= 0) PictureTables::send(mPicture, kTemperature, kNeutral, sizeof(kNeutral));
+        PictureTables::send(mPicture, kTemperature, kNeutral, sizeof(kNeutral));
     }
     const PictureTables::File* file = PictureTables::file();
     if (mPicture < 0 || !file) return;

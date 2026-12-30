@@ -12,7 +12,12 @@ public:
     // /sys/module/o20n_standby/parameters/mode, which the settings write (tuning/)
     void screen(bool on);
 
+    // true once after every real standby: the chip has forgotten all values then
+    bool slept();
+
 private:
     bool black(bool on);
+    static int wakes();
+    int mWakes = wakes();
     int mBlack = -1;    // -1: not known, the service may have started again while the panel was black
 };

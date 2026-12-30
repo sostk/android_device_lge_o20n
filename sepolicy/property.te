@@ -1,4 +1,6 @@
 vendor_internal_prop(vendor_o20n_prop)
+# counts the real standbys
+vendor_internal_prop(vendor_o20n_wakes_prop)
 # the GPU driver asks for it in every app that draws. Not set here, so an empty answer is right
 vendor_restricted_prop(vendor_o20n_gpu_prop)
 # what is plugged into the HDMI sockets, for the inputs app

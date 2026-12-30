@@ -85,25 +85,43 @@ void BurnInProtection::shown() {
     });
 }
 
+void BurnInProtection::again() {
+    std::lock_guard<std::mutex> l(mLock);
+    if (mWindow < 0) return;
+    set(true);
+    move(mAt);
+    mAgain = true;
+    mWake.notify_all();
+}
+
 void BurnInProtection::run() {
     pthread_setname_np(pthread_self(), "burn-in");
     // The display's firmware misses the call right after the first picture (measured: 10 ms later is too early), and it ignores the
     // same values. So once more a bit later, off and on, else the picture can stay slanted.
-    for (int wait : {300, 2700, 12000}) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(wait));
-        std::lock_guard<std::mutex> l(mLock);
-        set(false);
-        OrbitPath none;
-        none.x = none.y = 0;
-        move(none);
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        set(true);
-        move(mAt);
-        ALOGI("burn-in protection set again");
-    }
+    static constexpr int kWaits[] = {300, 2700, 12000};
+    size_t n = 0;
+    std::unique_lock<std::mutex> l(mLock);
     while (true) {
-        std::this_thread::sleep_for(kStep);
-        std::lock_guard<std::mutex> l(mLock);
+        const std::chrono::milliseconds wait = n < std::size(kWaits) ? std::chrono::milliseconds(kWaits[n]) : kStep;
+        if (mWake.wait_for(l, wait, [this] { return mAgain; })) {
+            mAgain = false;
+            n = 0;
+            continue;
+        }
+        if (n < std::size(kWaits)) {
+            n++;
+            set(false);
+            OrbitPath none;
+            none.x = none.y = 0;
+            move(none);
+            l.unlock();
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            l.lock();
+            set(true);
+            move(mAt);
+            ALOGI("burn-in protection set again");
+            continue;
+        }
         mAt.next();
         if (move(mAt)) continue;
         close(mWindow);

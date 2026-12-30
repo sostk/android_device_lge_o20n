@@ -113,6 +113,7 @@ struct o20n_audio {
     bool engine; /* tone_lock too: only the speakers play, LG's sound engine does the auto volume and its equalizer */
     bool lgse; /* switched on */
     struct lgse_tables tables;
+    int wakes; /* real standbys, see out_start() */
     bool loaded; /* the chip has the tables of "now" */
     uint8_t now[LGSE_CONTROLS][LGSE_BLOCK];
     int volume; /* 0 to 100 */
@@ -437,6 +438,13 @@ static int out_start(struct o20n_out* out) {
         ALOGE("can't open the sound device: %s", out->pcm ? pcm_get_error(out->pcm) : "no memory");
         ret = -ENODEV;
     } else {
+        /* a real standby, the chip has forgotten everything. From hwcomposer */
+        int wakes = property_get_int32("vendor.o20n.wakes", 0);
+        if (wakes != out->dev->wakes) {
+            out->dev->wakes = wakes;
+            out->dev->connected = AUDIO_DEVICE_NONE;
+            out->dev->loaded = false;
+        }
         ret = connect_output(out->dev);
     }
     if (ret) {

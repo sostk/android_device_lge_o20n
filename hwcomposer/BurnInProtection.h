@@ -9,6 +9,7 @@
 //
 #pragma once
 
+#include <condition_variable>
 #include <mutex>
 
 #include "OrbitPath.h"
@@ -21,6 +22,9 @@ public:
     // the part of the video that is shown and its place on the panel, {}: no video. After the window was set, before it shows
     void video(const Rect& in, const Rect& out);
 
+    // after the chip has forgotten it, like after the first picture
+    void again();
+
 private:
     void run();
     bool set(bool bigger);      // the sizes of the menus and the video, "bigger": the menus go over the panel's edge
@@ -28,6 +32,8 @@ private:
 
     std::once_flag mOnce;
     std::mutex mLock;           // for everything below
+    std::condition_variable mWake;
+    bool mAgain = false;
     int mWindow = -1;
     OrbitPath mAt;
     Rect mIn, mOut;

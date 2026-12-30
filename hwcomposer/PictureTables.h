@@ -115,6 +115,8 @@ public:
     void start();
     // looks once
     void update();
+    // the chip has forgotten them
+    void again();
 
 private:
     void set();

@@ -9,12 +9,14 @@
 #include <linux/videodev2.h>
 #include <log/log.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
 
 namespace {
-constexpr char kPanel[] = "/dev/video40", kMode[] = "/sys/module/o20n_standby/parameters/mode";
+constexpr char kPanel[] = "/dev/video40", kMode[] = "/sys/module/o20n_standby/parameters/mode",
+               kWakes[] = "/sys/module/o20n_standby/parameters/wakes";
 constexpr uint32_t kMute = V4L2_CID_USER_BASE + 0x4000 + 3;    // V4L2_CID_EXT_VBE_MUTE
 
 bool wanted() {
@@ -26,6 +28,23 @@ bool wanted() {
     return mode == '1' || mode == '2';
 }
 }  // namespace
+
+int Standby::wakes() {
+    char text[16] = "";
+    const int fd = open(kWakes, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;    // an older kernel
+    if (TEMP_FAILURE_RETRY(read(fd, text, sizeof(text) - 1)) <= 0) text[0] = 0;
+    close(fd);
+    return atoi(text);
+}
+
+bool Standby::slept() {
+    const int now = wakes();
+    if (now == mWakes) return false;
+    mWakes = now;
+    ALOGI("back from standby %d", now);
+    return true;
+}
 
 bool Standby::black(bool on) {
     const int fd = open(kPanel, O_RDWR | O_CLOEXEC);
