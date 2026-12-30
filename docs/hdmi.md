@@ -14,15 +14,13 @@ The sockets are wired backwards: HDMI 1 on the back is port 4 of the chip (`hdmi
 Copy protection (HDCP): `hdcp/o20n-hdcp.c` runs once at start. LG's library takes the TV's own keys out of the TV's secure store and the
 program hands them to the HDMI driver, like webOS does. It opens that one partition only to read, and the keys are never saved or printed.
 HDCP 1.4 works. HDCP 2.x, which a PlayStation 5 wants with "Enable HDCP" on, is done by LG's closed module `linux_hld_module.ko`, loaded just
-before the keys (needs `CONFIG_MODULE_FORCE_LOAD`). Not tried on the TV yet.
+before the keys (needs `CONFIG_MODULE_FORCE_LOAD`). It works with a PlayStation 5 in 4K HDR.
 `androidboot.o20n.hdcp=0` turns all of it off, `androidboot.o20n.hdcp=1.4` only the new kind. LG's driver writes the key's public ID to the kernel log, so don't share such a log.
 
 The video window starts black and stays black until `V4L2_CID_BG_COLOR` 0 is sent to `/dev/video30`. The composer does that for HDMI and
 for decoded video once the first picture is in place.
 
-No picture seen on the TV yet: the kernel leaves its HDMI driver out until then,
-`lg1k.kdrv_skip=DEMOD_Init` on the command line loads it
-(the soundbar needs it, too).
+The kernel leaves its HDMI driver out by itself, `lg1k.kdrv_skip=DEMOD_Init` on the command line loads it (the soundbar needs it, too).
 
 ## Soundbar, ARC and eARC
 

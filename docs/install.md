@@ -91,7 +91,7 @@ Unpack the new zip and write it over the old one. Apps and settings stay:
 | "kexec is switched off on this TV" | This webOS doesn't allow it, Android can't start |
 | "a file is damaged" | On the PC: unpack the zip again. On the TV: write the drive again with `update` |
 | `make-usb.sh` says the drive is in use | Unmount it in the file manager, don't unplug it |
-| Netflix from an HDMI device is not in 4K | HDCP 2.2 doesn't work yet |
+| Netflix from an HDMI device is not in 4K | HDCP 2.2 works with a PlayStation 5, others haven't been tried |
 
 The logs of the last starts are in `logs/` on the drive. They can hold serial numbers and Wi-Fi names, look through them before you share them.
 
