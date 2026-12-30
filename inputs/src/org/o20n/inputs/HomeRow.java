@@ -78,8 +78,14 @@ final class HomeRow {
         return name.isEmpty() ? context.getString(R.string.connected) : name;
     }
 
-    /** Not on the main thread. Writes only what is new. */
+    /** Not on the main thread. Writes only what is new. One at a time: several inputs change together at the start, and each would make a row. */
     void update() {
+        synchronized (HomeRow.class) {
+            write();
+        }
+    }
+
+    private void write() {
         try {
             long row = row();
             ContentResolver resolver = mContext.getContentResolver();
@@ -128,12 +134,19 @@ final class HomeRow {
     /** The row's number, made when it isn't there. Hidden by the user it is still there. */
     private long row() throws IOException {
         ContentResolver resolver = mContext.getContentResolver();
+        long first = -1;
+        List<Long> extra = new ArrayList<>();
         try (Cursor c = resolver.query(TvContract.Channels.CONTENT_URI,
                 new String[] {TvContract.Channels._ID, COLUMN_KEY, TvContract.Channels.COLUMN_PACKAGE_NAME}, null, null, null)) {
             while (c != null && c.moveToNext()) {
-                if (KEY.equals(c.getString(1)) && mContext.getPackageName().equals(c.getString(2))) return c.getLong(0);
+                if (!KEY.equals(c.getString(1)) || !mContext.getPackageName().equals(c.getString(2))) continue;
+                if (first < 0) first = c.getLong(0);
+                else extra.add(c.getLong(0));
             }
         }
+        // build 19 and older could make more than one
+        for (long id : extra) resolver.delete(TvContract.buildChannelUri(id), null, null);
+        if (first >= 0) return first;
         ContentValues v = new ContentValues();
         v.put(TvContract.Channels.COLUMN_TYPE, TvContract.Channels.TYPE_PREVIEW);
         v.put(COLUMN_KEY, KEY);
