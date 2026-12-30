@@ -1,5 +1,8 @@
 # HDR and Dolby Vision
 
+When such a picture starts, in an app or on an HDMI input, a badge in the corner says "HDR", "HLG HDR" or "Dolby Vision" and the picture mode
+for 4 seconds, like webOS (`tuning/`, `Badge.java`). It reads `vendor.o20n.picture_kind`: 0 normal, 1 HDR10, 2 HLG, 3 Dolby Vision.
+
 ## HDR10 and HLG
 
 `hdmi/` tells the devices that the TV takes them, `hwcomposer/Hdr.cpp` sets the display hardware to what comes in. The
@@ -7,6 +10,8 @@ curves and colours are LG's for the 65 inch C1, `/vendor/etc/hdr.bin`. The curve
 stays the same for the whole film, like webOS with dynamic tone mapping off.
 HEVC films in Android's apps go the same way, but only with `androidboot.o20n.direct_video=1`: else Android turns them into a normal
 picture. The decoder reads what kind of HDR it is from the stream (`codec2/Colours.h`), or takes what the file says. Not tried on the TV.
+VP9 with 10 bit, YouTube's HDR, goes the same way with the same switch. A VP9 stream has no word for HDR10 or HLG, so there the app
+says it. Without the switch the decoder only offers 8 bit, and YouTube plays normal pictures.
 `androidboot.o20n.hdr=0` stops devices from sending it.
 
 ## Dolby Vision

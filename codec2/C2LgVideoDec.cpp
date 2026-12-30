@@ -144,7 +144,9 @@ public:
                     .withDefault(new C2StreamProfileLevelInfo::input(0u,
                             C2Config::PROFILE_VP9_0, C2Config::LEVEL_VP9_5_1))
                     .withFields({
-                        C2F(mProfileLevel, profile).equalTo(C2Config::PROFILE_VP9_0),    // 10 bit is not tested
+                        // 10 bit is YouTube's HDR. Without HDR the software decoder takes it
+                        o20n::DirectOut::hdrWanted() ? C2F(mProfileLevel, profile).oneOf({C2Config::PROFILE_VP9_0, C2Config::PROFILE_VP9_2})
+                                                     : C2F(mProfileLevel, profile).oneOf({C2Config::PROFILE_VP9_0}),
                         C2F(mProfileLevel, level).oneOf({
                                 C2Config::LEVEL_VP9_1, C2Config::LEVEL_VP9_1_1,
                                 C2Config::LEVEL_VP9_2, C2Config::LEVEL_VP9_2_1,
@@ -272,7 +274,7 @@ public:
                 .build());
 
         // with this Android says that the decoder takes HDR10 films
-        if (codec == o20n::Codec::HEVC && o20n::DirectOut::hdrWanted()) {
+        if ((codec == o20n::Codec::HEVC || codec == o20n::Codec::VP9) && o20n::DirectOut::hdrWanted()) {
             addParameter(
                     DefineParam(mHdrStaticInfo, C2_PARAMKEY_HDR_STATIC_INFO)
                     .withDefault(new C2StreamHdrStaticInfo::output(0u, C2HdrStaticMetadataStruct{}))
@@ -605,7 +607,8 @@ c2_status_t C2LgVideoDec::fetch(C2BlockPool& pool, uint32_t w, uint32_t h, std::
 void C2LgVideoDec::setColours(const decoded_buffer_t::decoded_buffer_hdr& hdr, bool dolby) {
     IntfImpl::Lock lock = mIntf->lock();
     const VideoColours old = mColours;
-    mColours = o20n::coloursOf(hdr, old.type ? old : mIntf->fromFile_l());
+    // a VP9 stream has no word for HDR10 or HLG, whatever the decoder puts there. The app says it
+    mColours = mCodec == o20n::Codec::VP9 ? mIntf->fromFile_l() : o20n::coloursOf(hdr, old.type ? old : mIntf->fromFile_l());
     if (dolby) mColours = {3, 2, 0, 0};    // for Android it's like HDR10, it doesn't draw the picture itself
     if (mColours.type == old.type && mColours.primaries == old.primaries) return;
     lock.unlock();

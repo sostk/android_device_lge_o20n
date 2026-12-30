@@ -210,6 +210,7 @@ void PictureTables::update(const Source& s) {
 void ScreenColours::start() {
     std::call_once(mOnce, [this] {
         property_set(PICTURE_RANGE_PROPERTY, "0");
+        property_set(PICTURE_KIND_PROPERTY, "0");
         std::thread([this] {
             uint32_t seen = 0;
             for (;;) {
@@ -221,12 +222,18 @@ void ScreenColours::start() {
     });
 }
 
-void ScreenColours::video(PictureTables::Range range) {
+void ScreenColours::video(Hdr::Type type) {
+    const int kind = std::min<int>(type, Hdr::DOLBY);
+    const auto range = kind == Hdr::SDR ? PictureTables::NORMAL : kind == Hdr::DOLBY ? PictureTables::DOLBY : PictureTables::HDR;
     std::lock_guard<std::mutex> l(mLock);
-    if (range == mRange) return;
-    mRange = range;
-    set();
-    property_set(PICTURE_RANGE_PROPERTY, std::to_string(range).c_str());
+    if (kind == mKind) return;
+    mKind = kind;
+    if (range != mRange) {
+        mRange = range;
+        set();
+        property_set(PICTURE_RANGE_PROPERTY, std::to_string(range).c_str());
+    }
+    property_set(PICTURE_KIND_PROPERTY, std::to_string(kind).c_str());
 }
 
 void ScreenColours::update() {

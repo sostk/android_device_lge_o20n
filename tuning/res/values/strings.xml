@@ -46,6 +46,7 @@
     <string name="zoom_x">Position left and right</string>
     <string name="zoom_y">Position up and down</string>
     <string name="hdr">HDR</string>
+    <string name="hlg">HLG HDR</string>
     <string name="dolby_vision">Dolby Vision</string>
     <string name="of_input">%1$s for HDMI %2$d</string>
     <string name="use_for_all">Apply to all inputs</string>

@@ -13,12 +13,16 @@
 #include <mutex>
 #include <string>
 
+#include "Hdr.h"
+
 // from tuning/: twelve numbers for normal pictures and twelve for HDR, see PictureTables::Levels
 #define PICTURE_PROPERTY "persist.vendor.o20n.picture"
 // and twelve for Dolby Vision, a property has no room for all
 #define PICTURE_DOLBY_PROPERTY "persist.vendor.o20n.picture_dolby"
 // for tuning/: the Range that is on the screen
 #define PICTURE_RANGE_PROPERTY "vendor.o20n.picture_range"
+// for its badge: 0: normal, 1: HDR10, 2: HLG, 3: Dolby Vision
+#define PICTURE_KIND_PROPERTY "vendor.o20n.picture_kind"
 
 class PictureTables {
 public:
@@ -79,7 +83,7 @@ private:
 class ScreenColours {
 public:
     // what is on the video plane, with its values
-    void video(PictureTables::Range range);
+    void video(Hdr::Type type);
     // from now on in its own thread: a menu that stands still draws nothing that could tell of a new picture mode
     void start();
     // looks once
@@ -93,6 +97,7 @@ private:
     int mPicture = -1;
     bool mTried = false, mSent = false;
     PictureTables::Range mRange = PictureTables::NORMAL;
+    int mKind = 0;
     int mGain[3][3];    // cool, medium, warm: red, green, blue. 192: as it is
     std::string mText;
     PictureTables::Levels mLevels[PictureTables::RANGES];

@@ -15,6 +15,7 @@ public class App extends Application {
         Input.start(this);
         Standby.start(this);
         InputRow.start(this);
+        Badge.start(this);
         Volume volume = Volume.start(this);
         // also called once right away
         getSystemService(AudioManager.class).registerAudioDeviceCallback(new AudioDeviceCallback() {

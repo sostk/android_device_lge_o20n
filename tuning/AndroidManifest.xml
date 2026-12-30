@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_ROUTING" />
     <uses-permission android:name="android.permission.HDMI_CEC" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Badge, over any app -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- off after some hours in standby -->
     <uses-permission android:name="android.permission.SHUTDOWN" />
     <!-- programs that are only needed during the start (Tidy) -->

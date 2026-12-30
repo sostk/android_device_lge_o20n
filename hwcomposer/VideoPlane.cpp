@@ -121,7 +121,7 @@ void VideoPlane::setColours(const VideoColours& c) {
     }
     if (p == mPicture) return;
     mHdr.set(mWindow, p);
-    mColours.video(p.type == Hdr::SDR ? PictureTables::NORMAL : p.type == Hdr::DOLBY ? PictureTables::DOLBY : PictureTables::HDR);
+    mColours.video(p.type);
     mPicture = p;
 }
 
