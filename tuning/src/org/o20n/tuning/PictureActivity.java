@@ -11,6 +11,7 @@ public class PictureActivity extends RowsActivity {
     private final EnumMap<Picture.Value, TextView> mValues = new EnumMap<>(Picture.Value.class);
     private TextView mMode;
     private TextView mShape;
+    private TextView mComfort;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -32,6 +33,7 @@ public class PictureActivity extends RowsActivity {
         mMode = row(R.string.picture_mode, this::stepMode, () -> stepMode(1));
         addRow(Picture.Value.LIGHT);
         for (Picture.Value v : Picture.Value.values()) if (v != Picture.Value.LIGHT) addRow(v);
+        mComfort = row(R.string.eye_comfort, by -> switchComfort(), this::switchComfort);
         mShape = row(R.string.shape, null, () -> startActivity(new Intent(this, ShapeActivity.class)));
         row(R.string.use_for_all, null, () -> {
             Picture.useForAll(this, range());
@@ -52,7 +54,13 @@ public class PictureActivity extends RowsActivity {
         show();
     }
 
+    private void switchComfort() {
+        Picture.setComfort(this, !Picture.comfort(this));
+        show();
+    }
+
     private void step(Picture.Value value, int by) {
+        if (value == Picture.Value.TEMPERATURE && Picture.comfort(this)) return;    // grey in webOS
         int now = Picture.get(this, range(), value);
         int next = Math.max(0, Math.min(value.max, now + by));
         if (next == now) return;
@@ -65,6 +73,9 @@ public class PictureActivity extends RowsActivity {
         mMode.setText(arrows(getResources().getStringArray(R.array.picture_modes)[Picture.mode(this, range()).ordinal()]));
         mShape.setText(getResources().getStringArray(R.array.shapes)[ShapeActivity.mode(this)]);
         mValues.forEach((v, view) -> view.setText(arrows(shown(v, Picture.get(this, range(), v)))));
+        boolean comfort = Picture.comfort(this);
+        mComfort.setText(arrows(getString(comfort ? R.string.on : R.string.off)));
+        if (comfort) mValues.get(Picture.Value.TEMPERATURE).setText(R.string.eye_comfort);
     }
 
     private String shown(Picture.Value value, int n) {

@@ -14,6 +14,11 @@
     <string name="off_after">Switch off after</string>
     <string name="never">Never</string>
     <plurals name="hours"><item quantity="one">%1$d hour</item><item quantity="other">%1$d hours</item></plurals>
+    <string name="sleep_timer">Sleep Timer</string>
+    <string name="minutes">%1$d min</string>
+    <string name="minutes_left">%1$d min, %2$d left</string>
+    <string name="sleep_soon">Sleep Timer: the TV goes to standby in one minute</string>
+    <string name="screen_off">Screen off, sound goes on</string>
     <string name="all_settings">All settings</string>
 
     <string name="picture">Picture</string>
@@ -35,6 +40,7 @@
     <string name="temperature">Colour Temperature</string>
     <string name="warm">Warm %1$d</string>
     <string name="cool">Cool %1$d</string>
+    <string name="eye_comfort">Eye Comfort Mode</string>
     <string name="light">OLED Light</string>
     <string name="gamma">Gamma</string>
     <string-array name="gammas"><item>1.9</item><item>2.2</item><item>2.4</item><item>BT.1886</item></string-array>

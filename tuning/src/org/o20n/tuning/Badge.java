@@ -60,6 +60,7 @@ final class Badge {
     /** The kinds of hwcomposer/PictureTables.h. */
     private void show(int kind) {
         remove();
+        if (Dark.isOn()) return;
         Picture.Range range = kind == 3 ? Picture.Range.DOLBY : Picture.Range.HDR;
         LinearLayout view = new LinearLayout(mContext);
         view.setGravity(Gravity.CENTER_VERTICAL);

@@ -111,7 +111,7 @@ const PictureTables::File* PictureTables::file() {
 }
 
 bool PictureTables::parse(const char* text, Levels* levels, int count) {
-    static constexpr int kLow[] = {0, 0, 0, -50, 0, 0, 0, 0, 0, -50, 0, 0}, kHigh[] = {100, 100, 100, 50, 50, 3, 3, 3, 3, 50, 3, 100};
+    static constexpr int kLow[] = {0, 0, 0, -50, 0, 0, 0, 0, 0, -70, 0, 0}, kHigh[] = {100, 100, 100, 50, 50, 3, 3, 3, 3, 50, 3, 100};
     constexpr int n = std::size(kLow);
     int all[RANGES * n];
     for (int i = 0; i < count * n; i++) {
@@ -241,7 +241,8 @@ void ScreenColours::update() {
     set();
 }
 
-// with LG's numbers and rounding: the colour temperature is a factor for each colour, between the factory's three points
+// with LG's numbers and rounding: the colour temperature is a factor for each colour, between the factory's three points. The menu
+// ends at -50, webOS's Eye Comfort Mode is -70
 void ScreenColours::set() {
     if (!mTried) {
         mTried = true;
@@ -272,7 +273,8 @@ void ScreenColours::set() {
     int gain[3];
     for (int c = 0; c < 3; c++) {
         const int cool = mGain[0][c], medium = mGain[1][c], warm = mGain[2][c], warm1 = medium + (warm - medium) * 20 / 50;
-        gain[c] = t >= 0 ? between(50, cool, 0, medium) : t >= -20 ? between(0, medium, -20, warm1) : between(-20, warm1, -50, warm);
+        const int comfort = c == 1 ? int(warm * 0.9) : c == 2 ? int(warm * 0.7) : warm;
+        gain[c] = t >= 0 ? between(50, cool, 0, medium) : t >= -20 ? between(0, medium, -20, warm1) : t >= -50 ? between(-20, warm1, -50, warm) : between(-50, warm, -70, comfort);
         const float factor = (0.5f + 0.5f * gain[c] / kAsItIs) * dim;
         for (uint16_t v : file->gamma[gamma]) line[c].push_back(std::min(int(v * factor + 0.5), kFull));
     }

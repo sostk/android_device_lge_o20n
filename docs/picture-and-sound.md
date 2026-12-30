@@ -25,6 +25,9 @@ Each HDMI input has its own mode and values, and its own sound mode, the apps sh
 the screen. "Apply to all inputs" is webOS's too. As in webOS there is one mode for normal pictures, one
 for HDR and one for Dolby Vision; the page changes the one that is on the screen (`vendor.o20n.picture_range`).
 
+"Eye Comfort Mode" is webOS's: one switch for everything, the colour temperature goes to -70, warmer than the menu's -50 (green 0.9 and
+blue 0.7 times the factory's warm white).
+
 Not in: gamut, dynamic contrast, dynamic colour. The new values haven't been seen on the TV yet.
 
 ## Sound

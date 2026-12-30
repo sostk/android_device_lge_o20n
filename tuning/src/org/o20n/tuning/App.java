@@ -15,6 +15,8 @@ public class App extends Application {
         Input.start(this);
         Standby.start(this);
         InputRow.start(this);
+        Dark.start(this);
+        SleepTimer.start(this);
         Badge.start(this);
         Volume volume = Volume.start(this);
         // also called once right away

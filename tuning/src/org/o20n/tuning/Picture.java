@@ -14,6 +14,9 @@ import java.util.StringJoiner;
 final class Picture {
     private static final String KEY_MODE = "mode";
     static final int MIDDLE = 50;
+    private static final String KEY_COMFORT = "eyeComfort";
+    /** Where webOS's Eye Comfort Mode puts the colour temperature, the menu only goes down to -50. */
+    private static final int COMFORT = -70;
 
     /** In the order of PictureTables::Levels. */
     enum Value {
@@ -158,6 +161,16 @@ final class Picture {
         edit.apply();
     }
 
+    /** One switch for all inputs, apps and modes, as in webOS. */
+    static boolean comfort(Context context) {
+        return saved(context).getBoolean(KEY_COMFORT, false);
+    }
+
+    static void setComfort(Context context, boolean on) {
+        saved(context).edit().putBoolean(KEY_COMFORT, on).apply();
+        send(context);
+    }
+
     static void copyOnce(Context context) {
         Input.copyOnce(saved(context), key -> true);
     }
@@ -173,7 +186,10 @@ final class Picture {
 
     private static String text(Context context, Range range) {
         StringJoiner all = new StringJoiner(",");
-        for (Value v : Value.values()) all.add(Integer.toString(get(context, range, v) - (v.hasMiddle() ? MIDDLE : 0)));
+        for (Value v : Value.values()) {
+            int n = get(context, range, v) - (v.hasMiddle() ? MIDDLE : 0);
+            all.add(Integer.toString(v == Value.TEMPERATURE && comfort(context) ? COMFORT : n));
+        }
         return all.toString();
     }
 
